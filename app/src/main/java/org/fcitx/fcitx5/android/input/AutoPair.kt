@@ -22,16 +22,48 @@ object AutoPair {
     private val CLOSINGS = PAIRS.values.toSet()
 
     /**
+     * Quotes that Rime / fcitx5 punctuation alternate between opening and closing on each press of
+     * `"` or `'`. Because AutoPair already inserts the closing half on the first press, the engine's
+     * odd/even toggle drifts out of sync whenever the user leaves the pair by tapping, moving the
+     * cursor, or deleting. For engine commits, treat both halves as the same quote key and decide by
+     * cursor context (just like ASCII `"`).
+     */
+    private val TOGGLED_QUOTES = mapOf(
+        "“" to ("“" to "”"),
+        "”" to ("“" to "”"),
+        "‘" to ("‘" to "’"),
+        "’" to ("‘" to "’"),
+    )
+
+    /**
      * Commits [text] as a pair (or steps over its closing half) when it is one half of a pair.
+     * @param fromEngine true when [text] came from an input method engine commit (CommitStringEvent)
      * @return true when it handled the commit, false to commit [text] as usual
      */
-    fun commit(service: FcitxInputMethodService, ic: InputConnection, info: EditorInfo?, text: String): Boolean {
+    fun commit(
+        service: FcitxInputMethodService,
+        ic: InputConnection,
+        info: EditorInfo?,
+        text: String,
+        fromEngine: Boolean = false
+    ): Boolean {
         if (!plainText(info)) return false
+        if (fromEngine) {
+            TOGGLED_QUOTES[text]?.let { (open, close) ->
+                val selected = ic.getSelectedText(0)?.toString().orEmpty()
+                if (selected.isEmpty() && ic.getTextAfterCursor(1, 0)?.toString() == close) {
+                    stepOver(service)
+                    return true
+                }
+                if (selected.isNotEmpty()) service.commitText(open + selected + close)
+                else service.commitText(open + close, open.length)
+                return true
+            }
+        }
         val close = PAIRS[text]
         // closing half typed right before the same character (the one put there with its opening half): step over it
         if (text in CLOSINGS && ic.getTextAfterCursor(1, 0)?.toString() == text && ic.getSelectedText(0).isNullOrEmpty()) {
-            val (start, _) = service.currentInputSelection
-            ic.setSelection(start + 1, start + 1)
+            stepOver(service)
             return true
         }
         if (close == null) return false
@@ -39,6 +71,11 @@ object AutoPair {
         if (selected.isNotEmpty()) service.commitText(text + selected + close)
         else service.commitText(text + close, text.length)
         return true
+    }
+
+    private fun stepOver(service: FcitxInputMethodService) {
+        val (start, end) = service.currentInputSelection
+        service.applySelectionOffset(1, start - end + 1)
     }
 
     /** only in ordinary text fields: never in passwords, numbers, phone numbers or dates */
