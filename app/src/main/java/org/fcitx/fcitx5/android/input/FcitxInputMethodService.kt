@@ -234,7 +234,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private fun handleFcitxEvent(event: FcitxEvent<*>) {
         when (event) {
             is FcitxEvent.CommitStringEvent -> {
-                commitText(event.data.text, event.data.cursor)
+                commitText(event.data.text, event.data.cursor, fromEngine = true)
             }
             is FcitxEvent.KeyEvent -> event.data.let event@{
                 if (it.states.virtual) {
@@ -427,11 +427,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         currentInputConnection.setSelection(target, target)
     }
 
-    fun commitText(text: String, cursor: Int = -1) {
+    fun commitText(text: String, cursor: Int = -1, fromEngine: Boolean = false) {
         if (org.fcitx.fcitx5.android.input.translate.TranslateDraft.commit(text)) return
         val ic = currentInputConnection ?: return
         // mod: brackets and quotes come in pairs
-        if (cursor == -1 && AutoPair.commit(this, ic, currentInputEditorInfo, text)) return
+        if (cursor == -1 && AutoPair.commit(this, ic, currentInputEditorInfo, text, fromEngine)) return
         // when composing text equals commit content, finish composing text as-is
         if (composing.isNotEmpty() && composingText.toString() == text) {
             val c = if (cursor == -1) text.length else cursor
