@@ -105,3 +105,6 @@ lint/tmp/
 
 # mod: sherpa-onnx AAR, downloaded at build time (app/build.gradle.kts)
 /app/libs/
+
+# mod: offline AI prediction model outputs (trained separately on Colab)
+/tools/offline-predict/output/

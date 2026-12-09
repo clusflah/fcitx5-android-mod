@@ -42,6 +42,7 @@ class AiPredictWindow : InputWindow.ExtendedInputWindow<AiPredictWindow>() {
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
     private var job: Job? = null
+    private var variant = 0
 
     private fun rounded(color: Int) = GradientDrawable().apply {
         setColor(color); cornerRadius = context.dp(12f)
@@ -69,7 +70,7 @@ class AiPredictWindow : InputWindow.ExtendedInputWindow<AiPredictWindow>() {
             gravity = Gravity.END
             setPadding(0, context.dp(4), 0, 0)
         }
-        actions.addView(actionButton("换一批") { request() })
+        actions.addView(actionButton("换一批") { variant++; request() })
         actions.addView(actionButton("返回键盘") { windowManager.attachWindow(KeyboardWindow) })
         root.addView(actions)
         return root
@@ -94,10 +95,11 @@ class AiPredictWindow : InputWindow.ExtendedInputWindow<AiPredictWindow>() {
         ToolButton(context, R.drawable.ic_baseline_refresh_24, theme).apply {
             contentDescription = "换一批"
             layoutParams = ViewGroup.LayoutParams(context.dp(40), context.dp(40))
-            setOnClickListener { request() }
+            setOnClickListener { variant++; request() }
         }
 
     override fun onAttached() {
+        variant = 0
         request()
     }
 
@@ -116,21 +118,31 @@ class AiPredictWindow : InputWindow.ExtendedInputWindow<AiPredictWindow>() {
         }
         status.text = "AI 正在思考…"
         val ctx = context
+        val useOffline = AiConfig.predictUseOffline(ctx)
         val provider = AiConfig.predictProvider(ctx) ?: AiConfig.provider(ctx)
+        val curVariant = variant
         job?.cancel()
         job = service.lifecycleScope.launch {
             try {
-                val items = AiSuggest.predict(ctx, before)
+                val items = AiSuggest.predict(ctx, before, curVariant)
                 if (items.isEmpty()) {
                     status.text = "没有得到建议，点“换一批”重试"
                     return@launch
                 }
-                status.text = "点选续写内容直接输入（${provider.label} · ${AiConfig.predictModel(ctx, provider)}）"
+                status.text = if (useOffline) {
+                    "点选续写内容直接输入（离线 ONNX 模型）"
+                } else {
+                    "点选续写内容直接输入（${provider.label} · ${AiConfig.predictModel(ctx, provider)}）"
+                }
                 items.forEach { addSuggestion(it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                status.text = (e.message ?: e.toString()) + "\n可在 设置 → 大模型助手 中检查 API 配置"
+                status.text = if (useOffline) {
+                    e.message ?: e.toString()
+                } else {
+                    (e.message ?: e.toString()) + "\n可在 设置 → 大模型助手 中检查 API 配置"
+                }
             }
         }
     }

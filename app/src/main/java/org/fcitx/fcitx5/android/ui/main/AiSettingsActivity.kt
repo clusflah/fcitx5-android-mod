@@ -19,8 +19,11 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.ai.AiConfig
 import org.fcitx.fcitx5.android.data.ai.AiPrompt
@@ -28,6 +31,7 @@ import org.fcitx.fcitx5.android.data.ai.AiProvider
 import org.fcitx.fcitx5.android.data.ai.AiTranslate
 import org.fcitx.fcitx5.android.data.ai.TranslateEngine
 import org.fcitx.fcitx5.android.data.ai.CloudConsent
+import org.fcitx.fcitx5.android.data.ai.OfflinePredict
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import splitties.dimensions.dp
 
@@ -51,8 +55,24 @@ class AiSettingsActivity : AppCompatActivity() {
 
     /** AI 联想 model name per provider; the field below the spinner edits the selected provider's entry */
     private lateinit var predictModelField: EditText
+    private lateinit var predictListButton: Button
+    private lateinit var predictApiHint: TextView
+    private lateinit var offlinePredictBox: LinearLayout
+    private lateinit var offlineStatusLabel: TextView
+    private lateinit var offlineDeleteBtn: Button
     private val predictModels = mutableMapOf<AiProvider, String>()
     private var shownPredictProvider: AiProvider? = null
+
+    private val pickOfflinePredictFiles = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        lifecycleScope.launch {
+            val msg = OfflinePredict.import(this@AiSettingsActivity, uris)
+            refreshOfflineStatus()
+            Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_LONG).show()
+        }
+    }
 
     /** image generation model per provider, edited the same way as the AI 联想 model */
     private lateinit var imageSpinner: Spinner
@@ -83,10 +103,10 @@ class AiSettingsActivity : AppCompatActivity() {
             text = "打字停顿后自动联想"
             isChecked = kb.aiPredictAuto.getValue()
             setOnCheckedChangeListener { _, checked ->
-                if (checked && !CloudConsent.granted(context, CloudConsent.Kind.AiPredict)) {
+                if (checked) save()
+                if (checked && !isOfflinePredictSelected() && !CloudConsent.granted(context, CloudConsent.Kind.AiPredict)) {
                     // the notice switches it on when accepted (onResume picks that up)
                     isChecked = false
-                    save() // the notice names the provider chosen here
                     CloudConsent.request(context, CloudConsent.Kind.AiPredict)
                 } else kb.aiPredictAuto.setValue(checked)
             }
@@ -100,9 +120,15 @@ class AiSettingsActivity : AppCompatActivity() {
         ) { kb.aiPredictChainLimit.setValue(PREDICT_CHAINS[it]) })
         box.addView(TextView(this).apply { text = "使用的模型"; textSize = 13f; setPadding(0, dp(8), 0, 0) })
         predictSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item,
-                listOf("与默认模型相同") + AiProvider.entries.map { it.label })
-            setSelection(AiConfig.predictProvider(context)?.let { it.ordinal + 1 } ?: 0)
+            adapter = ArrayAdapter(
+                context,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("与默认模型相同") + AiProvider.entries.map { it.label } + listOf("离线 ONNX 模型（本地不联网）")
+            )
+            setSelection(
+                if (AiConfig.predictUseOffline(context)) AiProvider.entries.size + 1
+                else AiConfig.predictProvider(context)?.let { it.ordinal + 1 } ?: 0
+            )
         }
         box.addView(predictSpinner)
         AiProvider.entries.forEach { p ->
@@ -110,15 +136,45 @@ class AiSettingsActivity : AppCompatActivity() {
         }
         predictModelField = field("", "")
         box.addView(predictModelField)
-        box.addView(listButton {
+        predictListButton = listButton {
             val p = selectedPredictProvider()
             pickModel(p, image = false) { predictModelField.setText(it) }
-        })
-        box.addView(TextView(this).apply {
+        }
+        box.addView(predictListButton)
+        predictApiHint = TextView(this).apply {
             textSize = 12f
             text = "联想要求快，留空时默认使用该服务最快的模型；助手默认使用最好的模型。" +
                     "本地模型留空时与下面填写的模型相同。"
-        })
+        }
+        box.addView(predictApiHint)
+        offlineStatusLabel = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        offlineDeleteBtn = Button(this, null, android.R.attr.buttonStyleSmall).apply {
+            text = "删除模型"
+            isAllCaps = false
+            setOnClickListener {
+                OfflinePredict.delete(this@AiSettingsActivity)
+                refreshOfflineStatus()
+                Toast.makeText(this@AiSettingsActivity, "已删除离线联想模型", Toast.LENGTH_SHORT).show()
+            }
+        }
+        offlinePredictBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(offlineStatusLabel)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(Button(context, null, android.R.attr.buttonStyleSmall).apply {
+                    text = "导入模型文件"
+                    isAllCaps = false
+                    setOnClickListener { pickOfflinePredictFiles.launch(arrayOf("*/*")) }
+                })
+                addView(offlineDeleteBtn)
+            })
+        }
+        box.addView(offlinePredictBox)
+        refreshOfflineStatus()
         predictDestination = destinationLabel()
         box.addView(predictDestination)
 
@@ -258,9 +314,25 @@ class AiSettingsActivity : AppCompatActivity() {
         AiModelPicker.show(this, p, f.third.text.toString(), f.first.text.toString(), image, onPick)
     }
 
+    private fun isOfflinePredictSelected(): Boolean =
+        predictSpinner.selectedItemPosition == AiProvider.entries.size + 1
+
     private fun selectedPredictProvider(): AiProvider =
-        predictSpinner.selectedItemPosition.takeIf { it > 0 }?.let { AiProvider.entries[it - 1] }
+        predictSpinner.selectedItemPosition
+            .takeIf { it in 1..AiProvider.entries.size }
+            ?.let { AiProvider.entries[it - 1] }
             ?: AiProvider.entries[providerSpinner.selectedItemPosition]
+
+    private fun refreshOfflineStatus() {
+        if (!::offlineStatusLabel.isInitialized) return
+        val ready = OfflinePredict.isReady(this)
+        offlineStatusLabel.text = if (ready) {
+            "状态：已导入（${OfflinePredict.sizeMb(this)} MB，${OfflinePredict.MODEL_FILE} + ${OfflinePredict.VOCAB_FILE}）"
+        } else {
+            "状态：尚未导入模型文件（请同时选择 ${OfflinePredict.MODEL_FILE} 和 ${OfflinePredict.VOCAB_FILE}）"
+        }
+        offlineDeleteBtn.visibility = if (ready) View.VISIBLE else View.GONE
+    }
 
     private fun destinationLabel() = TextView(this).apply {
         textSize = 12f
@@ -278,7 +350,11 @@ class AiSettingsActivity : AppCompatActivity() {
 
     private fun refreshDestinations() {
         if (!::fields.isInitialized) return
-        predictDestination.text = destinationOf(selectedPredictProvider())
+        predictDestination.text = if (isOfflinePredictSelected()) {
+            "数据去向：只在这台手机上（离线 ONNX 模型，不联网、不耗费额度）"
+        } else {
+            destinationOf(selectedPredictProvider())
+        }
         translateDestination.text = when (val e = TranslateEngine.all[translateSpinner.selectedItemPosition]) {
             TranslateEngine.IndexTranslate -> "数据去向：发到 B 站（index-translate.bilibili.com），免费，没有公布隐私政策；只在你点翻译时发送"
             TranslateEngine.Offline -> "数据去向：只在这台手机上（Offline Translator App）"
@@ -313,6 +389,15 @@ class AiSettingsActivity : AppCompatActivity() {
     /** Show the AI 联想 model of the provider currently selected for prediction. */
     private fun refreshPredictModelField() {
         refreshDestinations()
+        val offline = isOfflinePredictSelected()
+        predictModelField.visibility = if (offline) View.GONE else View.VISIBLE
+        predictListButton.visibility = if (offline) View.GONE else View.VISIBLE
+        predictApiHint.visibility = if (offline) View.GONE else View.VISIBLE
+        offlinePredictBox.visibility = if (offline) View.VISIBLE else View.GONE
+        if (offline) {
+            refreshOfflineStatus()
+            return
+        }
         shownPredictProvider?.let { predictModels[it] = predictModelField.text.toString() }
         val p = selectedPredictProvider()
         if (p == shownPredictProvider) return
@@ -346,9 +431,16 @@ class AiSettingsActivity : AppCompatActivity() {
 
     private fun save() {
         AiConfig.setProvider(this, AiProvider.entries[providerSpinner.selectedItemPosition])
-        AiConfig.setPredictProvider(
-            this, predictSpinner.selectedItemPosition.takeIf { it > 0 }?.let { AiProvider.entries[it - 1] }
-        )
+        val offline = isOfflinePredictSelected()
+        AiConfig.setPredictUseOffline(this, offline)
+        if (!offline) {
+            AiConfig.setPredictProvider(
+                this,
+                predictSpinner.selectedItemPosition
+                    .takeIf { it in 1..AiProvider.entries.size }
+                    ?.let { AiProvider.entries[it - 1] }
+            )
+        }
         fields.forEach { (p, f) ->
             AiConfig.saveProvider(this, p, f.first.text.toString(), f.second.text.toString(), f.third.text.toString())
         }

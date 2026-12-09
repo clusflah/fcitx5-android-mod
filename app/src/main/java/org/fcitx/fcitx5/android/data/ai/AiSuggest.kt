@@ -19,7 +19,10 @@ object AiSuggest {
                 "4. 语言与原文一致（原文是英文就给英文单词或短语）；" +
                 "5. 每行一个，共 5 行，不要编号、引号或标点符号。"
 
-    suspend fun predict(ctx: Context, before: String): List<String> {
+    suspend fun predict(ctx: Context, before: String, variant: Int = 0): List<String> {
+        if (AiConfig.predictUseOffline(ctx)) {
+            return OfflinePredict.predict(ctx, before, variant)
+        }
         if (!CloudConsent.granted(ctx, CloudConsent.Kind.AiPredict)) {
             CloudConsent.request(ctx, CloudConsent.Kind.AiPredict)
             throw AiException("请先看一下弹出的说明")
