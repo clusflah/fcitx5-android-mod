@@ -56,6 +56,12 @@ object AiConfig {
     fun setPredictProvider(ctx: Context, p: AiProvider?) =
         sp(ctx).edit().putString("predict_provider", p?.name).apply()
 
+    fun predictUseOffline(ctx: Context): Boolean =
+        sp(ctx).getBoolean("predict_use_offline", false)
+
+    fun setPredictUseOffline(ctx: Context, enabled: Boolean) =
+        sp(ctx).edit().putBoolean("predict_use_offline", enabled).apply()
+
     fun apiKey(ctx: Context, p: AiProvider) = sp(ctx).getString("key_${p.name}", "")!!
     fun model(ctx: Context, p: AiProvider) =
         sp(ctx).getString("model_${p.name}", "")!!.trim()

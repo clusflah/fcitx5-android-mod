@@ -286,12 +286,19 @@ class SetupCheckActivity : AppCompatActivity() {
     // ---------- 4. 大模型 ----------
     private fun checkAi() {
         val main = AiConfig.provider(this)
+        val offlinePredict = AiConfig.predictUseOffline(this)
         val predict = AiConfig.predictProvider(this) ?: main
-        val missing = setOf(main, predict).filter { AiConfig.apiKey(this, it).isBlank() }
+        val needed = if (offlinePredict) setOf(main) else setOf(main, predict)
+        val missing = needed.filter { AiConfig.apiKey(this, it).isBlank() }
+        val predictSummary = if (offlinePredict) {
+            if (org.fcitx.fcitx5.android.data.ai.OfflinePredict.isReady(this)) "离线 ONNX 模型（已导入）"
+            else "离线 ONNX 模型（尚未导入）"
+        } else {
+            "${predict.label}（${AiConfig.predictModel(this, predict)}）"
+        }
         if (missing.isEmpty()) {
             row(Status.Ok, "大模型配置",
-                "默认模型：${main.label}（${AiConfig.model(this, main)}）；" +
-                        "AI 联想：${predict.label}（${AiConfig.predictModel(this, predict)}），API Key 已填写。")
+                "默认模型：${main.label}（${AiConfig.model(this, main)}）；AI 联想：$predictSummary。")
         } else {
             row(Status.Warn, "大模型配置", "${missing.joinToString("、") { it.label }} 还没有填写 API Key（不用大模型功能可忽略）。",
                 "打开大模型设置") {
@@ -299,14 +306,15 @@ class SetupCheckActivity : AppCompatActivity() {
             }
         }
         if (AppPrefs.getInstance().keyboard.aiPredictAuto.getValue()) {
-            row(Status.Info, "AI 联想", "自动联想已开启，打字停顿后会请求 ${predict.label}。")
+            val targetName = if (offlinePredict) "离线 ONNX 模型" else predict.label
+            row(Status.Info, "AI 联想", "自动联想已开启，打字停顿后会使用 $targetName。")
         }
     }
 
     // ---------- 5. 本地模型 ----------
     private fun checkLocalModel() {
         val usesLocal = AiConfig.provider(this) == AiProvider.Local ||
-                AiConfig.predictProvider(this) == AiProvider.Local
+                (!AiConfig.predictUseOffline(this) && AiConfig.predictProvider(this) == AiProvider.Local)
         if (!usesLocal) return
         val base = AiConfig.baseUrl(this, AiProvider.Local).trimEnd('/')
         val key = AiConfig.apiKey(this, AiProvider.Local)

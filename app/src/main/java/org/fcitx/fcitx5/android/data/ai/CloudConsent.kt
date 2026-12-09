@@ -36,7 +36,9 @@ object CloudConsent {
             if (AppPrefs.getInstance().keyboard.aiPredictAuto.getValue()) editor.putBoolean(Kind.AiPredict.key, true)
             editor.apply()
         }
-        if (kind == Kind.AiPredict && isOnDevice(ctx, predictProvider(ctx))) return true
+        if (kind == Kind.AiPredict && (AiConfig.predictUseOffline(ctx) || isOnDevice(ctx, predictProvider(ctx)))) {
+            return true
+        }
         return sp.getBoolean(kind.key, false)
     }
 
