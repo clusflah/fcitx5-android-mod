@@ -397,8 +397,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         aiJob?.cancel()
         aiJob = service.lifecycleScope.launch {
             // short wait so the several selection updates of one commit collapse into one request;
-            // adjustable in Settings → Virtual Keyboard → AI 联想延迟
-            delay(prefs.keyboard.aiPredictDelay.getValue().toLong())
+            // adjustable in Settings → 大模型设置 → 停顿多久后联想
+            delay(AiConfig.predictDelayMs(context).toLong())
             val before = runCatching {
                 service.currentInputConnection
                     ?.getTextBeforeCursor(AiSuggest.MAX_CONTEXT, 0)?.toString()

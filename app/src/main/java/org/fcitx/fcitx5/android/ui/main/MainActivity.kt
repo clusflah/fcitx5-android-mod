@@ -168,8 +168,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        viewModel.fcitx.runIfReady {
-            save()
+        runCatching {
+            viewModel.fcitx.runIfReady {
+                save()
+            }
         }
         super.onStop()
     }

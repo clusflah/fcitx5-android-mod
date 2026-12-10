@@ -207,9 +207,11 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             ).registerUi()
         }
 
-        // mod: 400 ms (was 50): one request per pause, not per key
+        // mod: 400 ms (was 50): one request per pause for cloud; offline/local defaults to 50 ms
         val aiPredictDelay =
             ManagedPreference.PInt(sharedPreferences, "ai_predict_delay", 400).apply { register() }
+        val aiPredictLocalDelay =
+            ManagedPreference.PInt(sharedPreferences, "ai_predict_local_delay", 50).apply { register() }
         val aiPredictChainLimit =
             ManagedPreference.PInt(sharedPreferences, "ai_predict_chain_limit", 2).apply { register() }
         val inlineSuggestions = switch(R.string.inline_suggestions, "inline_suggestions", true)

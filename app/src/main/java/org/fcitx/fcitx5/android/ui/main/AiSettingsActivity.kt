@@ -48,9 +48,11 @@ class AiSettingsActivity : AppCompatActivity() {
     private lateinit var translateDestination: TextView
 
     private companion object {
-        val PREDICT_DELAYS = listOf(200, 400, 600, 800, 1000)
+        val PREDICT_DELAYS = listOf(50, 100, 200, 400, 600, 800, 1000)
         val PREDICT_CHAINS = listOf(0, 1, 2, 3, 5)
     }
+    private lateinit var predictDelaySpinner: Spinner
+    private var updatingPredictDelayUi = false
     private lateinit var promptList: LinearLayout
     private var prompts = mutableListOf<AiPrompt>()
 
@@ -126,9 +128,49 @@ class AiSettingsActivity : AppCompatActivity() {
             }
         }
         box.addView(predictAutoBox)
-        box.addView(choiceRow("停顿多久后联想", PREDICT_DELAYS.map { "$it 毫秒" }, PREDICT_DELAYS.indexOf(
-            PREDICT_DELAYS.minByOrNull { kotlin.math.abs(it - kb.aiPredictDelay.getValue()) }
-        )) { kb.aiPredictDelay.setValue(PREDICT_DELAYS[it]) })
+        run {
+            val initialDelay = if (AiConfig.predictIsLocalOrOffline(this)) {
+                kb.aiPredictLocalDelay.getValue()
+            } else {
+                kb.aiPredictDelay.getValue()
+            }
+            val initialIdx = PREDICT_DELAYS.indexOf(
+                PREDICT_DELAYS.minByOrNull { kotlin.math.abs(it - initialDelay) }
+            ).coerceAtLeast(0)
+            var ignoreInitialCallback = true
+            predictDelaySpinner = Spinner(this).apply {
+                adapter = ArrayAdapter(
+                    context, android.R.layout.simple_spinner_dropdown_item,
+                    PREDICT_DELAYS.map { "$it 毫秒" }
+                )
+                setSelection(initialIdx, false)
+                onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                        if (ignoreInitialCallback) {
+                            ignoreInitialCallback = false
+                            return
+                        }
+                        if (updatingPredictDelayUi) return
+                        val delayMs = PREDICT_DELAYS[position]
+                        if (isLocalOrOfflinePredictSelected()) {
+                            kb.aiPredictLocalDelay.setValue(delayMs)
+                        } else {
+                            kb.aiPredictDelay.setValue(delayMs)
+                        }
+                    }
+
+                    override fun onNothingSelected(parent: AdapterView<*>?) {}
+                }
+            }
+            box.addView(LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(
+                    TextView(context).apply { text = "停顿多久后联想"; textSize = 14f },
+                    LinearLayout.LayoutParams(0, -2, 1f)
+                )
+                addView(predictDelaySpinner)
+            })
+        }
         box.addView(choiceRow("连续点选几次后暂停", PREDICT_CHAINS.map { if (it == 0) "不限" else "$it 次" },
             PREDICT_CHAINS.indexOf(kb.aiPredictChainLimit.getValue()).coerceAtLeast(0)
         ) { kb.aiPredictChainLimit.setValue(PREDICT_CHAINS[it]) })
@@ -394,6 +436,29 @@ class AiSettingsActivity : AppCompatActivity() {
             ?.let { AiProvider.entries[it - 1] }
             ?: AiProvider.entries[providerSpinner.selectedItemPosition]
 
+    private fun isLocalOrOfflinePredictSelected(): Boolean {
+        if (isOfflinePredictSelected()) return true
+        val p = selectedPredictProvider()
+        if (p == AiProvider.Local) return true
+        val typed = if (::fields.isInitialized) fields[p]?.third?.text?.toString()?.trim().orEmpty() else ""
+        val url = typed.ifEmpty { AiConfig.baseUrl(this, p) }
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    private fun refreshPredictDelaySpinner() {
+        if (!::predictDelaySpinner.isInitialized) return
+        val kb = AppPrefs.getInstance().keyboard
+        val cur = if (isLocalOrOfflinePredictSelected()) kb.aiPredictLocalDelay.getValue()
+        else kb.aiPredictDelay.getValue()
+        val idx = PREDICT_DELAYS.indexOf(
+            PREDICT_DELAYS.minByOrNull { kotlin.math.abs(it - cur) }
+        ).coerceAtLeast(0)
+        updatingPredictDelayUi = true
+        predictDelaySpinner.setSelection(idx, false)
+        predictDelaySpinner.post { updatingPredictDelayUi = false }
+    }
+
     private fun refreshOfflineStatus() {
         if (!::offlineStatusLabel.isInitialized) return
         val imported = OfflinePredict.hasImported(this)
@@ -475,6 +540,7 @@ class AiSettingsActivity : AppCompatActivity() {
     /** Show the AI 联想 model of the provider currently selected for prediction. */
     private fun refreshPredictModelField() {
         refreshDestinations()
+        refreshPredictDelaySpinner()
         val offline = isOfflinePredictSelected()
         predictModelField.visibility = if (offline) View.GONE else View.VISIBLE
         predictListButton.visibility = if (offline) View.GONE else View.VISIBLE
