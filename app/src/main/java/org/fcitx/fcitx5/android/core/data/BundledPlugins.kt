@@ -29,14 +29,7 @@ object BundledPlugins {
     private const val CLIPBOARD_SYNC = "org.fcitx.fcitx5.android.plugin.clipboard_sync"
 
     private val entries = listOf(
-        Entry("anthy", "fcitx5-anthy", R.string.bundled_anthy),
-        Entry("chewing", "fcitx5-chewing", R.string.bundled_chewing),
-        Entry("hangul", "fcitx5-hangul", R.string.bundled_hangul),
-        Entry("jyutping", "fcitx5-jyutping", R.string.bundled_jyutping),
         Entry("rime", "fcitx5-rime", R.string.bundled_rime),
-        Entry("sayura", "fcitx5-sayura", R.string.bundled_sayura),
-        Entry("thai", "fcitx5-libthai", R.string.bundled_thai),
-        Entry("unikey", "fcitx5-unikey", R.string.bundled_unikey),
         Entry(
             "clipboard_filter", null, R.string.bundled_clipboard_filter, hasData = false,
             serviceClass = "$CLIPBOARD_FILTER.MainService"

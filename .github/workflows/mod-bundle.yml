@@ -1,6 +1,6 @@
 name: Mod Bundle
 
-# Builds the all-in-one APK (every plugin built into the app, branch all-in-one) and publishes it
+# Builds the all-in-one APK (Rime + rime-frost, clipboard-filter, clipboard-sync built into the app, branch all-in-one) and publishes it
 # as a GitHub Release v<version>-all next to the normal release of the same version.
 # - push to all-in-one: build that branch
 # - manual run / started by Mod Release after each release: merge master into all-in-one first
@@ -104,7 +104,7 @@ jobs:
             abi=$(basename "$f" | sed -n 's/.*-\(arm64-v8a\|armeabi-v7a\|x86_64\|x86\|universal\)-release.*\.apk$/\1/p')
             cp "$f" "out/fcitx5-all-in-one-${VERSION}-${abi:-universal}.apk"
           done
-          notes="全家桶：所有插件都已内置，装这一个 APK 就能用。代码在 all-in-one 分支，自动编译：$(git log -1 --format='%h %s')
+          notes="全家桶：已内置 Rime（含白霜拼音）、剪贴板过滤和剪贴板同步，装这一个 APK 就能用。代码在 all-in-one 分支，自动编译：$(git log -1 --format='%h %s')
 
           说明见 [项目说明 · 全家桶](https://github.com/${GITHUB_REPOSITORY}#全家桶all-in-one-分支)
 

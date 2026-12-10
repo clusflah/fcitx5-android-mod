@@ -187,7 +187,7 @@ class SetupCheckActivity : AppCompatActivity() {
             row(Status.Info, "剪贴板同步插件", "未安装（不需要同步剪贴板可忽略）。")
         }
         if (isBuiltIn("rime"))
-            row(Status.Info, "插件管理", "全家桶已内置全部插件，不需要另外安装。")
+            row(Status.Info, "插件管理", "全家桶已内置 Rime、剪贴板过滤和剪贴板同步，不需要另外安装。")
         else
             row(Status.Info, "插件管理", "安装插件后，回到设置主页点击顶部的“检测到插件更改”提示以重新加载。")
     }

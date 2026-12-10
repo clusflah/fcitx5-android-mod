@@ -179,12 +179,12 @@ configurations {
     }
 }
 
-// ---- all-in-one: every plugin built into the app (branch all-in-one, see BundledPlugins.kt) ----
+// ---- all-in-one: Rime, clipboard-filter and clipboard-sync built into the app (branch all-in-one, see BundledPlugins.kt) ----
 // Native plugins (input method engines) are built as usual; their libraries and data files are
 // taken from the plugin APKs: lib/<abi>/*.so go into the app's native libraries, assets/** into
 // assets/bundled/<plugin>/ (with the plugin's descriptor.json), from where DataManager installs them.
 // The Kotlin plugins are libraries (:bundle:*). Release builds only; debug builds stay plain.
-val bundledNativePlugins = listOf("anthy", "chewing", "hangul", "jyutping", "rime", "sayura", "thai", "unikey")
+val bundledNativePlugins = listOf("rime")
 
 abstract class BundlePluginsTask : DefaultTask() {
     /** plugin name -> its build/outputs/apk/release directory */
