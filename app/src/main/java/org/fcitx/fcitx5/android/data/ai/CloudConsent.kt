@@ -31,9 +31,11 @@ object CloudConsent {
     fun granted(ctx: Context, kind: Kind): Boolean {
         val sp = sp(ctx)
         if (!sp.getBoolean("migrated", false)) {
-            // whoever already had AI 联想 switched on before this notice existed chose it knowingly
+            // whoever already had cloud AI 联想 switched on before this notice existed chose it knowingly
             val editor = sp.edit().putBoolean("migrated", true)
-            if (AppPrefs.getInstance().keyboard.aiPredictAuto.getValue()) editor.putBoolean(Kind.AiPredict.key, true)
+            if (AppPrefs.getInstance().keyboard.aiPredictAuto.getValue() && !AiConfig.predictUseOffline(ctx)) {
+                editor.putBoolean(Kind.AiPredict.key, true)
+            }
             editor.apply()
         }
         if (kind == Kind.AiPredict && (AiConfig.predictUseOffline(ctx) || isOnDevice(ctx, predictProvider(ctx)))) {

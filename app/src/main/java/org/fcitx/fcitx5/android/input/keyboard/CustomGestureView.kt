@@ -53,6 +53,9 @@ open class CustomGestureView(ctx: Context) : FrameLayout(ctx) {
     private var swipeDownX = 0f
     private var swipeDownY = 0f
 
+    val lastTouchDownX: Float get() = swipeDownX
+    val lastTouchDownY: Float get() = swipeDownY
+
     @Volatile
     private var touchMovedOutside = false
 

@@ -66,7 +66,7 @@ class ModWelcomeActivity : AppCompatActivity() {
                             "在键盘上点 🌐 或空格左边的切换键可以在拼音和英文之间切换。"
                 RimeState.Missing ->
                     "现在可以直接用内置的拼音打字。想用白霜拼音、双拼、九宫格等 Rime 方案，" +
-                            "请安装同一页面发布的 Rime 插件，或者直接装“全家桶”版本（所有插件都在里面）。"
+                            "请安装同一页面发布的 Rime 插件，或者直接装“全家桶”版本（已内置 Rime、白霜拼音和剪贴板插件）。"
             }
         )
         if (rime == RimeState.Missing) button("打开下载页面") {

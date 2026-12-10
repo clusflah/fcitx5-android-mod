@@ -143,7 +143,15 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         // mod: AI 联想's switch, delay and chain limit are edited on the 大模型 page (AiSettingsActivity),
         // the voice switches on the 语音模型 page; this page only links there
         val aiPredictAuto =
-            ManagedPreference.PBool(sharedPreferences, "ai_predict_auto", false).apply { register() }
+            ManagedPreference.PBool(sharedPreferences, "ai_predict_auto", true).apply { register() }
+
+        // mod: offline touch-aware 26-key full-pinyin typo correction (PinyinTypoEngine)
+        val pinyinTypoEnabled =
+            ManagedPreference.PBool(sharedPreferences, "pinyin_typo_enabled", true).apply { register() }
+        val pinyinTypoAutoCorrect =
+            ManagedPreference.PBool(sharedPreferences, "pinyin_typo_auto_correct", true).apply { register() }
+        val pinyinTypoTouchAware =
+            ManagedPreference.PBool(sharedPreferences, "pinyin_typo_touch_aware", true).apply { register() }
 
         init {
             ManagedPreferenceUi.Link(

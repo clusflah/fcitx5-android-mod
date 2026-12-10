@@ -138,6 +138,9 @@ class CommonKeyActionListener :
                     }
                 }
                 is SymAction -> {
+                    if (action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace) {
+                        org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine.onBackspace()
+                    }
                     val spaceClears = kbdPrefs.spaceClearsPrediction.getValue()
                     service.postFcitxJob {
                         if (action.sym.sym == FcitxKeyMapping.FcitxKey_Return &&

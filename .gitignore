@@ -108,3 +108,6 @@ lint/tmp/
 
 # mod: offline AI prediction model outputs (trained separately on Colab)
 /tools/offline-predict/output/
+
+# mod: offline pinyin typo correction model outputs (trained separately on Colab)
+/tools/pinyin-typo/output/

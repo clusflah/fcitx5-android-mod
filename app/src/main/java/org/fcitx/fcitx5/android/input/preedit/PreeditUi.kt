@@ -6,12 +6,16 @@ package org.fcitx.fcitx5.android.input.preedit
 
 import android.content.Context
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
 import android.text.Spanned
 import android.text.SpannedString
 import android.text.style.DynamicDrawableSpan
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.ColorInt
 import androidx.core.text.buildSpannedString
@@ -55,12 +59,43 @@ open class PreeditUi(
 
     private val downView = createTextView()
 
+    private val typoPillView = TextView(ctx).apply {
+        textSize = 13f
+        setTextColor(theme.accentKeyTextColor)
+        background = GradientDrawable().apply {
+            setColor(theme.accentKeyBackgroundColor)
+            cornerRadius = ctx.dp(10f)
+        }
+        setPadding(ctx.dp(8), ctx.dp(2), ctx.dp(8), ctx.dp(2))
+        visibility = View.GONE
+        isClickable = true
+        isFocusable = false
+    }
+
     var visible = false
         private set
 
     override val root: View = verticalLayout {
-        add(upView, lParams())
+        add(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            add(upView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            add(typoPillView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = ctx.dp(6)
+            })
+        }, lParams())
         add(downView, lParams())
+    }
+
+    fun updateTypoPill(label: String?, onClick: (() -> Unit)?) {
+        if (label.isNullOrEmpty() || onClick == null) {
+            typoPillView.visibility = View.GONE
+            typoPillView.setOnClickListener(null)
+        } else {
+            typoPillView.text = label
+            typoPillView.setOnClickListener { onClick() }
+            typoPillView.visibility = View.VISIBLE
+        }
     }
 
     private fun updateTextView(view: TextView, str: CharSequence, visible: Boolean) {

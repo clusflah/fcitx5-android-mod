@@ -4,15 +4,33 @@
  */
 package org.fcitx.fcitx5.android.input.preedit
 
+import android.text.InputType
 import android.view.View
-import org.fcitx.fcitx5.android.core.CandidateWord
+import android.view.inputmethod.EditorInfo
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.fcitx.fcitx5.android.core.Action
+import org.fcitx.fcitx5.android.core.CapabilityFlag
+import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.FormattedText
+import org.fcitx.fcitx5.android.core.InputMethodEntry
+import org.fcitx.fcitx5.android.core.KeyStates
+import org.fcitx.fcitx5.android.core.KeySym
+import org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine
+import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.context
+import org.fcitx.fcitx5.android.input.dependency.fcitx
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.theme
+import org.fcitx.fcitx5.android.input.keyboard.RimeT9
 import org.fcitx.fcitx5.android.input.keyboard.T9Pinyin
 import org.mechdancer.dependency.Dependent
 import org.mechdancer.dependency.UniqueComponent
@@ -27,6 +45,9 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
 
     private val context by manager.context()
     private val theme by manager.theme()
+    private val fcitx by manager.fcitx()
+    private val service by manager.inputMethodService()
+    private val prefs = AppPrefs.getInstance()
 
     val ui by lazy {
         val keyBorder = ThemeManager.prefs.keyBorder.getValue()
@@ -51,7 +72,47 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     // mod: on the 九宫格 the preedit shows the first candidate's pinyin instead of digits;
     // when PreeditTone is enabled, tone marks are added based on the first candidate
     private var lastPanel = FcitxEvent.InputPanelEvent.Data()
-    private var firstCandidate: CandidateWord? = null
+    private var firstCandidate: CandidateWordAlias? = null
+
+    private var isChineseIme = true
+    private var isFullPinyinSchema = true
+    private var fieldBlocked = false
+    private var typoJob: Job? = null
+    private var undoPair: Pair<String, String>? = null
+
+    override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
+        val klass = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        fieldBlocked = capFlags.has(CapabilityFlag.Password) ||
+            klass == InputType.TYPE_CLASS_NUMBER ||
+            klass == InputType.TYPE_CLASS_PHONE ||
+            (klass == InputType.TYPE_CLASS_TEXT && (
+                variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                    variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                    variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+                    variation == InputType.TYPE_TEXT_VARIATION_URI
+                ))
+        typoJob?.cancel()
+        undoPair = null
+        ui.updateTypoPill(null, null)
+        PinyinTypoEngine.resetSession()
+    }
+
+    override fun onImeUpdate(ime: InputMethodEntry) {
+        isChineseIme = ime.languageCode.startsWith("zh")
+        if (!isChineseIme) {
+            typoJob?.cancel()
+            undoPair = null
+            ui.updateTypoPill(null, null)
+        }
+    }
+
+    override fun onStatusAreaUpdate(actions: Array<Action>) {
+        val schema = RimeT9.currentSchema(actions) ?: return
+        isFullPinyinSchema = NON_FULL_PINYIN_SCHEMAS.none { schema.contains(it, ignoreCase = true) }
+    }
 
     override fun onCandidateUpdate(data: FcitxEvent.CandidateListEvent.Data) {
         firstCandidate = data.candidates.firstOrNull()
@@ -61,6 +122,95 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
         lastPanel = data
         show(data)
+        scheduleTypoCheck(data.preedit.toString())
+    }
+
+    private fun scheduleTypoCheck(rawPreedit: String) {
+        typoJob?.cancel()
+        val tail = PinyinTypoEngine.extractAsciiTail(rawPreedit)
+        if (rawPreedit.isEmpty() || tail.isEmpty()) {
+            undoPair = null
+            ui.updateTypoPill(null, null)
+            if (rawPreedit.isEmpty()) PinyinTypoEngine.resetSession()
+            return
+        }
+
+        val currentUndo = undoPair
+        if (currentUndo != null) {
+            val (corrected, original) = currentUndo
+            if (tail.startsWith(corrected)) {
+                ui.updateTypoPill("撤销: $original") {
+                    PinyinTypoEngine.suppressAutoCorrectForSession()
+                    undoPair = null
+                    ui.updateTypoPill(null, null)
+                    val curTail = PinyinTypoEngine.extractAsciiTail(lastPanel.preedit.toString())
+                    if (curTail.startsWith(corrected)) {
+                        val restored = original + curTail.removePrefix(corrected)
+                        replacePreeditTail(curTail, restored)
+                    }
+                }
+            } else {
+                undoPair = null
+                ui.updateTypoPill(null, null)
+            }
+        } else {
+            ui.updateTypoPill(null, null)
+        }
+
+        val kb = prefs.keyboard
+        if (!kb.pinyinTypoEnabled.getValue() ||
+            T9Pinyin.active ||
+            !isChineseIme ||
+            !isFullPinyinSchema ||
+            fieldBlocked ||
+            tail.length < 3 ||
+            !PinyinTypoEngine.isReady(context)
+        ) return
+
+        val touchAware = kb.pinyinTypoTouchAware.getValue()
+        val autoCorrect = kb.pinyinTypoAutoCorrect.getValue()
+        typoJob = service.lifecycleScope.launch {
+            delay(45)
+            val decision = try {
+                PinyinTypoEngine.evaluate(context, tail, touchAware = touchAware, autoCorrect = autoCorrect)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+
+            // Re-verify preedit didn't change while running inference
+            if (PinyinTypoEngine.extractAsciiTail(lastPanel.preedit.toString()) != tail) return@launch
+
+            when (decision) {
+                is PinyinTypoEngine.TypoDecision.AutoCorrect -> {
+                    undoPair = decision.corrected to decision.original
+                    replacePreeditTail(decision.original, decision.corrected)
+                }
+                is PinyinTypoEngine.TypoDecision.Suggest -> {
+                    if (undoPair == null) {
+                        ui.updateTypoPill("→ ${decision.corrected}") {
+                            undoPair = decision.corrected to decision.original
+                            ui.updateTypoPill(null, null)
+                            replacePreeditTail(decision.original, decision.corrected)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun replacePreeditTail(expectedTail: String, replacement: String) {
+        service.postFcitxJob {
+            val actualTail = PinyinTypoEngine.extractAsciiTail(inputPanelCached.preedit.toString())
+            if (actualTail != expectedTail) return@postFcitxJob
+            repeat(expectedTail.length) {
+                sendKey(KeySym(FcitxKeyMapping.FcitxKey_BackSpace), KeyStates.Virtual)
+            }
+            replacement.forEach { ch ->
+                sendKey(ch, KeyStates.Virtual.states)
+            }
+        }
     }
 
     private fun show(data: FcitxEvent.InputPanelEvent.Data) {
@@ -72,7 +222,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
                 candidate?.comment
             ) else null
         val base = if (pinyin == null) data
-            else data.copy(preedit = FormattedText(arrayOf(pinyin.first), intArrayOf(0), pinyin.second))
+        else data.copy(preedit = FormattedText(arrayOf(pinyin.first), intArrayOf(0), pinyin.second))
         val toned = if (PreeditTone.enabled && base.preedit.isNotEmpty()) {
             PreeditTone.ensureLoaded { if (lastPanel.preedit.isNotEmpty()) show(lastPanel) }
             base.copy(preedit = PreeditTone.apply(base.preedit, candidate?.text))
@@ -80,4 +230,12 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         ui.update(toned)
         ui.root.visibility = if (ui.visible) View.VISIBLE else View.INVISIBLE
     }
+
+    companion object {
+        private val NON_FULL_PINYIN_SCHEMAS = listOf(
+            "双拼", "五笔", "仓颉", "笔画", "注音", "九键", "九宮", "九宫", "T9"
+        )
+    }
 }
+
+private typealias CandidateWordAlias = org.fcitx.fcitx5.android.core.CandidateWord

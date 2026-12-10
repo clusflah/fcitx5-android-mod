@@ -221,7 +221,18 @@ abstract class BaseKeyboard(
             def.behaviors.forEach {
                 when (it) {
                     is KeyDef.Behavior.Press -> {
-                        setOnClickListener { _ ->
+                        setOnClickListener { v ->
+                            if (this@BaseKeyboard is TextKeyboard &&
+                                it.action is KeyAction.FcitxKeyAction &&
+                                it.action.act.length == 1
+                            ) {
+                                val ch = it.action.act[0].lowercaseChar()
+                                if (ch in 'a'..'z' && v is CustomGestureView && v.width > 0 && v.height > 0) {
+                                    val dx = ((v.lastTouchDownX / v.width) - 0.5f).coerceIn(-0.6f, 0.6f)
+                                    val dy = ((v.lastTouchDownY / v.height) - 0.5f).coerceIn(-0.6f, 0.6f)
+                                    org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine.recordKeyTouch(ch, dx, dy)
+                                }
+                            }
                             onAction(it.action)
                         }
                     }
