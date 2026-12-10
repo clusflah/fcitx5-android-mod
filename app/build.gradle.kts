@@ -169,6 +169,95 @@ android {
     }
 }
 
+// ---- mod: built-in offline ONNX models (prediction + pinyin typo correction) ----
+abstract class BundleAiModelsTask : DefaultTask() {
+    @get:Input
+    abstract val modelSpecs: ListProperty<String>
+
+    @get:Internal
+    abstract val cacheDir: DirectoryProperty
+
+    @get:Internal
+    abstract val repoRootDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assetsDir: DirectoryProperty
+
+    private fun streamSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    @TaskAction
+    fun run() {
+        val outRoot = assetsDir.get().asFile
+        if (outRoot.exists()) outRoot.deleteRecursively()
+        outRoot.mkdirs()
+
+        val cacheRoot = cacheDir.get().asFile
+        cacheRoot.mkdirs()
+        val repoRoot = repoRootDir.get().asFile
+
+        for (spec in modelSpecs.get()) {
+            val parts = spec.split("|")
+            require(parts.size == 4) { "Invalid model spec: $spec" }
+            val (assetRel, localRel, url, expectedSha) = parts
+            val fileName = File(assetRel).name
+            val cached = File(cacheRoot, fileName)
+            val localSrc = File(repoRoot, localRel)
+
+            if (!cached.exists() || streamSha256(cached) != expectedSha) {
+                if (localSrc.exists() && streamSha256(localSrc) == expectedSha) {
+                    localSrc.copyTo(cached, overwrite = true)
+                } else {
+                    logger.lifecycle("Downloading $url")
+                    val tmp = File(cacheRoot, "$fileName.part")
+                    URI(url).toURL().openStream().use { input ->
+                        tmp.outputStream().use { out -> input.copyTo(out) }
+                    }
+                    val actual = streamSha256(tmp)
+                    check(actual == expectedSha) {
+                        "Checksum mismatch for $fileName: expected=$expectedSha actual=$actual"
+                    }
+                    if (cached.exists()) cached.delete()
+                    check(tmp.renameTo(cached)) { "Failed to rename $tmp to $cached" }
+                }
+            }
+
+            val dest = File(outRoot, assetRel)
+            dest.parentFile.mkdirs()
+            cached.copyTo(dest, overwrite = true)
+        }
+    }
+}
+
+val bundleAiModels = tasks.register<BundleAiModelsTask>("bundleAiModels") {
+    cacheDir.set(layout.projectDirectory.dir("libs/ai-models"))
+    repoRootDir.set(rootProject.layout.projectDirectory)
+    assetsDir.set(layout.buildDirectory.dir("generated/ai-models/assets"))
+    modelSpecs.set(
+        listOf(
+            "models/ime_predict/model.int8.onnx|tools/offline-predict/output/model.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/model.int8.onnx|dc49ce290e6a3334d8c3d816e4c09a0b1cbd1ac23d79c1cf98cd617f438d898a",
+            "models/ime_predict/vocab.tsv|tools/offline-predict/output/vocab.tsv|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/vocab.tsv|8b2bcb1b3741eed8fb0a7b6214c8aff5983fea7d5b0ce1ed6791870b7c4ba939",
+            "models/pinyin_typo/typo_model.int8.onnx|tools/pinyin-typo/output/typo_model.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/typo_model.int8.onnx|fa5ee24e15404943647b458ab3971538cf937f7f1b1f58e7766228ecd829e6c9",
+        )
+    )
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(bundleAiModels, BundleAiModelsTask::assetsDir)
+    }
+}
+
 configurations {
     all {
         // remove Baseline Profile Installer or whatever it is...

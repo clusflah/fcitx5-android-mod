@@ -291,8 +291,12 @@ class SetupCheckActivity : AppCompatActivity() {
         val needed = if (offlinePredict) setOf(main) else setOf(main, predict)
         val missing = needed.filter { AiConfig.apiKey(this, it).isBlank() }
         val predictSummary = if (offlinePredict) {
-            if (org.fcitx.fcitx5.android.data.ai.OfflinePredict.isReady(this)) "离线 ONNX 模型（已导入）"
-            else "离线 ONNX 模型（尚未导入）"
+            val op = org.fcitx.fcitx5.android.data.ai.OfflinePredict
+            when {
+                op.hasImported(this) -> "离线 ONNX 模型（已导入自定义模型）"
+                op.hasBundled(this) -> "离线 ONNX 模型（已内置）"
+                else -> "离线 ONNX 模型（尚未导入）"
+            }
         } else {
             "${predict.label}（${AiConfig.predictModel(this, predict)}）"
         }
@@ -308,6 +312,15 @@ class SetupCheckActivity : AppCompatActivity() {
         if (AppPrefs.getInstance().keyboard.aiPredictAuto.getValue()) {
             val targetName = if (offlinePredict) "离线 ONNX 模型" else predict.label
             row(Status.Info, "AI 联想", "自动联想已开启，打字停顿后会使用 $targetName。")
+        }
+        if (AppPrefs.getInstance().keyboard.pinyinTypoEnabled.getValue()) {
+            val typo = org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine
+            val statusText = when {
+                typo.hasImported(this) -> "已开启，使用自定义导入的离线纠错模型。"
+                typo.hasBundled(this) -> "已开启，使用内置 26 键全拼离线纠错模型。"
+                else -> "开关已开启，但尚未导入或内置纠错模型。"
+            }
+            row(if (typo.isReady(this)) Status.Info else Status.Warn, "拼音打字纠错", statusText)
         }
     }
 

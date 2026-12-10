@@ -32,6 +32,7 @@ import org.fcitx.fcitx5.android.data.ai.AiTranslate
 import org.fcitx.fcitx5.android.data.ai.TranslateEngine
 import org.fcitx.fcitx5.android.data.ai.CloudConsent
 import org.fcitx.fcitx5.android.data.ai.OfflinePredict
+import org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import splitties.dimensions.dp
 
@@ -60,6 +61,8 @@ class AiSettingsActivity : AppCompatActivity() {
     private lateinit var offlinePredictBox: LinearLayout
     private lateinit var offlineStatusLabel: TextView
     private lateinit var offlineDeleteBtn: Button
+    private lateinit var typoStatusLabel: TextView
+    private lateinit var typoDeleteBtn: Button
     private val predictModels = mutableMapOf<AiProvider, String>()
     private var shownPredictProvider: AiProvider? = null
 
@@ -70,6 +73,17 @@ class AiSettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val msg = OfflinePredict.import(this@AiSettingsActivity, uris)
             refreshOfflineStatus()
+            Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val pickTypoModelFiles = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        lifecycleScope.launch {
+            val msg = PinyinTypoEngine.import(this@AiSettingsActivity, uris)
+            refreshTypoStatus()
             Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_LONG).show()
         }
     }
@@ -157,7 +171,12 @@ class AiSettingsActivity : AppCompatActivity() {
             setOnClickListener {
                 OfflinePredict.delete(this@AiSettingsActivity)
                 refreshOfflineStatus()
-                Toast.makeText(this@AiSettingsActivity, "已删除离线联想模型", Toast.LENGTH_SHORT).show()
+                val msg = if (OfflinePredict.hasBundled(this@AiSettingsActivity)) {
+                    "已删除自定义模型，恢复使用内置模型"
+                } else {
+                    "已删除离线联想模型"
+                }
+                Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_SHORT).show()
             }
         }
         offlinePredictBox = LinearLayout(this).apply {
@@ -177,6 +196,58 @@ class AiSettingsActivity : AppCompatActivity() {
         refreshOfflineStatus()
         predictDestination = destinationLabel()
         box.addView(predictDestination)
+
+        // ---- 拼音打字纠错（离线 ONNX） ----
+        box.addView(header("拼音打字纠错（离线 ONNX）"))
+        box.addView(android.widget.CheckBox(this).apply {
+            text = "启用 26 键全拼误触纠错"
+            isChecked = kb.pinyinTypoEnabled.getValue()
+            setOnCheckedChangeListener { _, checked -> kb.pinyinTypoEnabled.setValue(checked) }
+        })
+        box.addView(android.widget.CheckBox(this).apply {
+            text = "非法拼音自动纠错（稳妥模式，附带撤销按钮）"
+            isChecked = kb.pinyinTypoAutoCorrect.getValue()
+            setOnCheckedChangeListener { _, checked -> kb.pinyinTypoAutoCorrect.setValue(checked) }
+        })
+        box.addView(android.widget.CheckBox(this).apply {
+            text = "结合触控落点坐标判断邻键误触（增强模式）"
+            isChecked = kb.pinyinTypoTouchAware.getValue()
+            setOnCheckedChangeListener { _, checked -> kb.pinyinTypoTouchAware.setValue(checked) }
+        })
+        typoStatusLabel = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        typoDeleteBtn = Button(this, null, android.R.attr.buttonStyleSmall).apply {
+            text = "删除模型"
+            isAllCaps = false
+            setOnClickListener {
+                PinyinTypoEngine.delete(this@AiSettingsActivity)
+                refreshTypoStatus()
+                val msg = if (PinyinTypoEngine.hasBundled(this@AiSettingsActivity)) {
+                    "已删除自定义模型，恢复使用内置模型"
+                } else {
+                    "已删除离线纠错模型"
+                }
+                Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+        box.addView(typoStatusLabel)
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(context, null, android.R.attr.buttonStyleSmall).apply {
+                text = "导入纠错模型"
+                isAllCaps = false
+                setOnClickListener { pickTypoModelFiles.launch(arrayOf("*/*")) }
+            })
+            addView(typoDeleteBtn)
+        })
+        box.addView(TextView(this).apply {
+            textSize = 12f
+            text = "仅用于 26 键中文全拼（如白霜拼音），全部在本地运行，不联网。" +
+                    "遇到明显拼错会自动修正并可一键撤销；若本身是合法拼音但疑似误触，仅在拼音旁提示点击替换。"
+        })
+        refreshTypoStatus()
 
         // ---- 图片生成 ----
         box.addView(header("图片生成"))
@@ -325,13 +396,28 @@ class AiSettingsActivity : AppCompatActivity() {
 
     private fun refreshOfflineStatus() {
         if (!::offlineStatusLabel.isInitialized) return
-        val ready = OfflinePredict.isReady(this)
-        offlineStatusLabel.text = if (ready) {
-            "状态：已导入（${OfflinePredict.sizeMb(this)} MB，${OfflinePredict.MODEL_FILE} + ${OfflinePredict.VOCAB_FILE}）"
-        } else {
-            "状态：尚未导入模型文件（请同时选择 ${OfflinePredict.MODEL_FILE} 和 ${OfflinePredict.VOCAB_FILE}）"
+        val imported = OfflinePredict.hasImported(this)
+        val bundled = OfflinePredict.hasBundled(this)
+        offlineStatusLabel.text = when {
+            imported -> "状态：已导入自定义模型（${OfflinePredict.sizeMb(this)} MB，${OfflinePredict.MODEL_FILE} + ${OfflinePredict.VOCAB_FILE}）"
+            bundled -> "状态：已内置（开箱即用，也可导入新模型覆盖）"
+            else -> "状态：尚未导入模型文件（请同时选择 ${OfflinePredict.MODEL_FILE} 和 ${OfflinePredict.VOCAB_FILE}）"
         }
-        offlineDeleteBtn.visibility = if (ready) View.VISIBLE else View.GONE
+        offlineDeleteBtn.text = if (bundled) "恢复内置模型" else "删除模型"
+        offlineDeleteBtn.visibility = if (imported) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshTypoStatus() {
+        if (!::typoStatusLabel.isInitialized) return
+        val imported = PinyinTypoEngine.hasImported(this)
+        val bundled = PinyinTypoEngine.hasBundled(this)
+        typoStatusLabel.text = when {
+            imported -> "状态：已导入自定义模型（${PinyinTypoEngine.sizeMb(this)} MB，${PinyinTypoEngine.MODEL_FILE}）"
+            bundled -> "状态：已内置（开箱即用，也可导入新模型覆盖）"
+            else -> "状态：尚未导入纠错模型（需要 ${PinyinTypoEngine.MODEL_FILE}）"
+        }
+        typoDeleteBtn.text = if (bundled) "恢复内置模型" else "删除模型"
+        typoDeleteBtn.visibility = if (imported) View.VISIBLE else View.GONE
     }
 
     private fun destinationLabel() = TextView(this).apply {

@@ -173,6 +173,8 @@ object OfflinePredict {
 
     const val MODEL_FILE = "model.int8.onnx"
     const val VOCAB_FILE = "vocab.tsv"
+    private const val BUNDLED_ASSET_DIR = "models/ime_predict"
+    private const val STAMP_FILE = ".bundled_stamp"
     private const val MAX_SEQ_LEN = 64
     private const val MAX_INPUT_CHARS = 96
     private const val IDLE_RELEASE_MS = 5 * 60 * 1000L
@@ -183,16 +185,73 @@ object OfflinePredict {
     private var sessionHandle: Long = 0L
     private var tokenizer: UnigramTokenizer? = null
 
+    @Volatile
+    private var bundledAvailable: Boolean? = null
+
     fun dir(ctx: Context): File =
         File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "models/ime_predict")
 
-    fun isReady(ctx: Context): Boolean {
+    private fun bundledDir(ctx: Context): File =
+        File(ctx.filesDir, "bundled_models/ime_predict")
+
+    fun hasImported(ctx: Context): Boolean {
         val d = dir(ctx)
         return File(d, MODEL_FILE).length() > 100_000L && File(d, VOCAB_FILE).length() > 1_000L
     }
 
-    fun sizeMb(ctx: Context): Long =
-        (dir(ctx).listFiles()?.sumOf { it.length() } ?: 0L) / 1_048_576
+    fun hasBundled(ctx: Context): Boolean {
+        bundledAvailable?.let { return it }
+        val ok = runCatching {
+            val list = ctx.assets.list(BUNDLED_ASSET_DIR)?.toSet().orEmpty()
+            MODEL_FILE in list && VOCAB_FILE in list
+        }.getOrDefault(false)
+        bundledAvailable = ok
+        return ok
+    }
+
+    fun isReady(ctx: Context): Boolean = hasImported(ctx) || hasBundled(ctx)
+
+    fun sizeMb(ctx: Context): Long {
+        val d = when {
+            hasImported(ctx) -> dir(ctx)
+            bundledDir(ctx).exists() -> bundledDir(ctx)
+            else -> return 0L
+        }
+        return (d.listFiles()?.sumOf { it.length() } ?: 0L) / 1_048_576
+    }
+
+    private fun appStamp(ctx: Context): String = runCatching {
+        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        "${info.versionName}:${info.lastUpdateTime}"
+    }.getOrDefault("builtin")
+
+    private fun ensureBundledExtractedLocked(ctx: Context): File {
+        val dstDir = bundledDir(ctx)
+        val stamp = appStamp(ctx)
+        val stampFile = File(dstDir, STAMP_FILE)
+        val modelFile = File(dstDir, MODEL_FILE)
+        val vocabFile = File(dstDir, VOCAB_FILE)
+        if (stampFile.exists() && runCatching { stampFile.readText().trim() == stamp }.getOrDefault(false) &&
+            modelFile.length() > 100_000L && vocabFile.length() > 1_000L
+        ) {
+            return dstDir
+        }
+        dstDir.mkdirs()
+        for (name in listOf(MODEL_FILE, VOCAB_FILE)) {
+            val tmp = File(dstDir, "$name.part")
+            ctx.assets.open("$BUNDLED_ASSET_DIR/$name").use { input ->
+                tmp.outputStream().use { out -> input.copyTo(out) }
+            }
+            val dest = File(dstDir, name)
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
+        }
+        stampFile.writeText(stamp)
+        return dstDir
+    }
 
     fun delete(ctx: Context) {
         release()
@@ -239,8 +298,11 @@ object OfflinePredict {
         val tok = tokenizer
         if (h != 0L && tok != null) return h to tok
         releaseLocked()
-        if (!isReady(ctx)) throw AiException("请先在 设置 → 大模型助手 导入离线联想模型")
-        val d = dir(ctx)
+        val d = when {
+            hasImported(ctx) -> dir(ctx)
+            hasBundled(ctx) -> ensureBundledExtractedLocked(ctx)
+            else -> throw AiException("请先在 设置 → 大模型助手 导入离线联想模型")
+        }
         val loadedTok = UnigramTokenizer.fromFile(File(d, VOCAB_FILE))
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         val loadedHandle = OfflinePredictNative.nativeCreate(File(d, MODEL_FILE).absolutePath, threads)

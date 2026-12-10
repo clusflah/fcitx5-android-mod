@@ -56,8 +56,11 @@ object AiConfig {
     fun setPredictProvider(ctx: Context, p: AiProvider?) =
         sp(ctx).edit().putString("predict_provider", p?.name).apply()
 
-    fun predictUseOffline(ctx: Context): Boolean =
-        sp(ctx).getBoolean("predict_use_offline", false)
+    fun predictUseOffline(ctx: Context): Boolean {
+        val p = sp(ctx)
+        if (p.contains("predict_use_offline")) return p.getBoolean("predict_use_offline", true)
+        return p.getString("predict_provider", null) == null
+    }
 
     fun setPredictUseOffline(ctx: Context, enabled: Boolean) =
         sp(ctx).edit().putBoolean("predict_use_offline", enabled).apply()
