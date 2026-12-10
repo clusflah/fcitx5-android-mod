@@ -65,6 +65,18 @@ object AiConfig {
     fun setPredictUseOffline(ctx: Context, enabled: Boolean) =
         sp(ctx).edit().putBoolean("predict_use_offline", enabled).apply()
 
+    fun predictIsLocalOrOffline(ctx: Context): Boolean {
+        if (predictUseOffline(ctx)) return true
+        val p = predictProvider(ctx) ?: provider(ctx)
+        return p == AiProvider.Local || CloudConsent.isOnDevice(ctx, p)
+    }
+
+    fun predictDelayMs(ctx: Context): Int {
+        val kb = org.fcitx.fcitx5.android.data.prefs.AppPrefs.getInstance().keyboard
+        return if (predictIsLocalOrOffline(ctx)) kb.aiPredictLocalDelay.getValue()
+        else kb.aiPredictDelay.getValue()
+    }
+
     fun apiKey(ctx: Context, p: AiProvider) = sp(ctx).getString("key_${p.name}", "")!!
     fun model(ctx: Context, p: AiProvider) =
         sp(ctx).getString("model_${p.name}", "")!!.trim()
