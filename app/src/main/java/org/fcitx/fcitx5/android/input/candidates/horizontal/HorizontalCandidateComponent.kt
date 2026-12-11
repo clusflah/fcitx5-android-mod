@@ -42,6 +42,7 @@ import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateM
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode.AutoFillWidth
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateMode.NeverFillWidth
 import org.fcitx.fcitx5.android.input.keyboard.T9Pinyin
+import org.fcitx.fcitx5.android.input.preedit.PreeditComponent
 import org.fcitx.fcitx5.android.input.dependency.UniqueViewComponent
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.fcitx
@@ -63,6 +64,7 @@ class HorizontalCandidateComponent :
     private val inputView by manager.inputView()
     private val service by manager.inputMethodService()
     private val bar: KawaiiBarComponent by manager.must()
+    private val preedit: PreeditComponent by manager.must()
 
     private data class RerankedTopSnapshot(val preedit: String, val origIndex: Int, val text: String)
 
@@ -318,6 +320,7 @@ class HorizontalCandidateComponent :
             stretched = false
             adapter.applyRerankedOrder(res.reorderedCandidates, res.reorderedOrigIndices)
             view.scrollToPosition(0)
+            preedit.onRerankedFirstCandidate(res.reorderedCandidates[0])
             rerankedTop = RerankedTopSnapshot(
                 preedit = preeditSnapshot,
                 origIndex = res.topOrigIndex,

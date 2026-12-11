@@ -50,6 +50,10 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         notifyDataSetChanged()
     }
 
+    /** mod: immutable snapshot of current display order and original Fcitx indices */
+    fun snapshotOrder(): Pair<Array<CandidateWord>, IntArray> =
+        candidates.copyOf() to origIndices.copyOf()
+
     /** mod: more candidates fetched while scrolling the bar (CandidateScrollLoader) */
     fun appendCandidates(more: Array<CandidateWord>) {
         val start = candidates.size

@@ -333,7 +333,7 @@ object CandidateRerankerEngine {
         }
         loadMetaLocked(d)
         val loadedVocab = RerankerCharVocab.fromFile(File(d, VOCAB_FILE))
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 3)
         val loadedHandle = CandidateRerankerNative.nativeCreate(
             File(d, MODEL_CTX_FILE).absolutePath,
             File(d, MODEL_SCORE_FILE).absolutePath,
@@ -352,6 +352,26 @@ object CandidateRerankerEngine {
             sessionHandle = 0L
         }
         vocab = null
+    }
+
+    fun isSessionLoaded(): Boolean = sessionHandle != 0L && vocab != null
+
+    fun preExtractIfNeeded(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        if (hasImported(appCtx) || !hasBundled(appCtx)) return
+        synchronized(nativeLock) {
+            ensureBundledExtractedLocked(appCtx)
+        }
+    }
+
+    fun warmup(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        if (!isReady(appCtx)) return
+        synchronized(nativeLock) {
+            ensureLoadedLocked(appCtx)
+            idleJob?.cancel()
+            idleJob = scope.launch { delay(IDLE_RELEASE_MS); release() }
+        }
     }
 
     fun release() {

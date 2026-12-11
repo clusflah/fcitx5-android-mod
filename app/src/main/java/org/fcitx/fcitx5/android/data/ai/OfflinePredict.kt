@@ -177,7 +177,7 @@ object OfflinePredict {
     private const val STAMP_FILE = ".bundled_stamp"
     private const val MAX_SEQ_LEN = 64
     private const val MAX_INPUT_CHARS = 96
-    private const val IDLE_RELEASE_MS = 5 * 60 * 1000L
+    private const val IDLE_RELEASE_MS = 2 * 60 * 1000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val nativeLock = Any()
@@ -304,7 +304,7 @@ object OfflinePredict {
             else -> throw AiException("请先在 设置 → 大模型助手 导入离线联想模型")
         }
         val loadedTok = UnigramTokenizer.fromFile(File(d, VOCAB_FILE))
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 3)
         val loadedHandle = OfflinePredictNative.nativeCreate(File(d, MODEL_FILE).absolutePath, threads)
         sessionHandle = loadedHandle
         tokenizer = loadedTok
@@ -319,6 +319,14 @@ object OfflinePredict {
             sessionHandle = 0L
         }
         tokenizer = null
+    }
+
+    fun preExtractIfNeeded(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        if (hasImported(appCtx) || !hasBundled(appCtx)) return
+        synchronized(nativeLock) {
+            ensureBundledExtractedLocked(appCtx)
+        }
     }
 
     fun release() {

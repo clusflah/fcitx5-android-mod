@@ -119,14 +119,29 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         if (T9Pinyin.active || PreeditTone.enabled) show(lastPanel)
     }
 
+    /** mod: keep tone-marked preedit / T9 display synced when neural reranker promotes a new #0 */
+    fun onRerankedFirstCandidate(candidate: CandidateWordAlias) {
+        if (firstCandidate?.text == candidate.text && firstCandidate?.comment == candidate.comment) return
+        firstCandidate = candidate
+        if ((T9Pinyin.active || PreeditTone.enabled) && lastPanel.preedit.isNotEmpty()) {
+            show(lastPanel)
+        }
+    }
+
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
         lastPanel = data
         show(data)
-        scheduleTypoCheck(data.preedit.toString())
+        scheduleTypoCheck(data)
     }
 
-    private fun scheduleTypoCheck(rawPreedit: String) {
+    private fun scheduleTypoCheck(data: FcitxEvent.InputPanelEvent.Data) {
         typoJob?.cancel()
+        val rawPreedit = data.preedit.toString()
+        val cursor = data.preedit.cursor
+        if (cursor in 0 until rawPreedit.length) {
+            ui.updateTypoPill(null, null)
+            return
+        }
         val tail = PinyinTypoEngine.extractAsciiTail(rawPreedit)
         if (rawPreedit.isEmpty() || tail.isEmpty()) {
             undoPair = null
@@ -210,6 +225,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
             replacement.forEach { ch ->
                 sendKey(ch, KeyStates.Virtual.states)
             }
+            PinyinTypoEngine.onPreeditReplaced(expectedTail, replacement)
         }
     }
 

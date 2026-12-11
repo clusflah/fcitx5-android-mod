@@ -30,6 +30,7 @@ import org.fcitx.fcitx5.android.input.candidates.expanded.CandidateTabActionsAda
 import org.fcitx.fcitx5.android.input.candidates.expanded.CandidatesPagingSource
 import org.fcitx.fcitx5.android.input.candidates.expanded.ExpandedCandidateLayout
 import org.fcitx.fcitx5.android.input.candidates.expanded.PagingCandidateViewAdapter
+import org.fcitx.fcitx5.android.input.candidates.expanded.RerankedExpandedMapper
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
 import org.fcitx.fcitx5.android.input.dependency.fcitx
 import org.fcitx.fcitx5.android.input.dependency.inputMethodService
@@ -142,7 +143,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                 CandidatesPagingSource(
                     fcitx,
                     total = horizontalCandidate.adapter.total,
-                    offset = adapter.offset
+                    offset = adapter.offset,
+                    rerankMapper = adapter.rerankMapper
                 )
             }
         )
@@ -166,7 +168,8 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                     windowManager.attachWindow(KeyboardWindow)
                 } else {
                     candidateLayout.resetPosition()
-                    adapter.refreshWithOffset(it)
+                    val (words, origIndices) = horizontalCandidate.adapter.snapshotOrder()
+                    adapter.refreshWithOffset(it, RerankedExpandedMapper.from(words, origIndices))
                 }
             }
         }

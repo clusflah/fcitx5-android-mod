@@ -931,6 +931,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         Timber.d("onStartInputView: restarting=$restarting")
+        org.fcitx.fcitx5.android.data.ai.AiModelLifecycle.onInputViewStarted(applicationContext)
         commitPendingAiText(info)
         postFcitxJob {
             focus(true)
@@ -1272,7 +1273,18 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        org.fcitx.fcitx5.android.data.ai.AiModelLifecycle.onTrimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        org.fcitx.fcitx5.android.data.ai.AiModelLifecycle.onLowMemory()
+    }
+
     override fun onDestroy() {
+        org.fcitx.fcitx5.android.data.ai.AiModelLifecycle.releaseAll()
         recreateInputViewPrefs.forEach {
             it.unregisterOnChangeListener(recreateInputViewListener)
         }
