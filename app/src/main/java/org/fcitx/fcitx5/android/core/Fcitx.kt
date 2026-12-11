@@ -455,7 +455,8 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
                 ModFcitxDefaults.applyBeforeStartup(
                     this,
                     extDataDir,
-                    hasRime = plugins.any { it.name == "rime" }
+                    hasRime = plugins.any { it.name == "rime" },
+                    hasJyutping = plugins.any { it.name == "jyutping" },
                 )
                 startupFcitx(
                     locale,

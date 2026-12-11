@@ -7,7 +7,5 @@
     <string name="ai_predict_auto_summary">After you pause typing, suggest next words with the configured LLM (uses network and API quota)</string>
     <string name="ai_predict_delay">AI suggestion delay after commit</string>
     <string name="setup_check">New phone checklist</string>
-    <string name="space_clears_prediction">Space and symbols ignore predictions</string>
-    <string name="space_clears_prediction_summary">When prediction words are shown after a commit, space types a space and symbol / punctuation / digit keys type their character, instead of first picking the first prediction. While typing pinyin, space still picks the candidate</string>
     <string name="ai_predict_chain_limit">AI suggestions in a row (after tapping one, how many more follow automatically; 0 = no limit)</string>
 </resources>

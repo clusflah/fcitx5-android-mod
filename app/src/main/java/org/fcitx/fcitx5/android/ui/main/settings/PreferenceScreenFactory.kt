@@ -23,6 +23,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.Key
 import org.fcitx.fcitx5.android.core.RawConfig
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.ModFcitxDefaults
 import org.fcitx.fcitx5.android.ui.main.modified.MySwitchPreference
 import org.fcitx.fcitx5.android.utils.LongClickPreference
 import org.fcitx.fcitx5.android.utils.buildDocumentsProviderIntent
@@ -79,6 +80,11 @@ object PreferenceScreenFactory {
 
         // Hide key related configs
         if (hideKeyConfig && ConfigType.pretty(descriptor.ty).contains("Key")) {
+            return
+        }
+
+        // mod: hide built-in engine prediction configs (AI prediction is used instead)
+        if (descriptor.name in ModFcitxDefaults.HIDDEN_PREDICTION_CONFIG_KEYS) {
             return
         }
 

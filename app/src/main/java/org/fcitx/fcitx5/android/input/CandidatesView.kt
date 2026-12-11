@@ -17,9 +17,13 @@ import android.widget.TextView
 import androidx.annotation.Size
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+import org.fcitx.fcitx5.android.core.KeyStates
+import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.ModFcitxDefaults
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.candidates.floating.PagedCandidatesUi
 import org.fcitx.fcitx5.android.input.preedit.PreeditTone
@@ -58,6 +62,8 @@ class CandidatesView(
 
     private var inputPanel = FcitxEvent.InputPanelEvent.Data()
     private var paged = FcitxEvent.PagedCandidateEvent.Data.Empty
+    private var clientPreeditEmpty = true
+    private val autoDisabledPredictionActions = mutableSetOf<String>()
 
     /**
      * horizontal, bottom, top
@@ -107,19 +113,54 @@ class CandidatesView(
     )
 
     override fun onStartHandleFcitxEvent() {
+        clientPreeditEmpty = fcitx.runImmediately { clientPreeditCached.isEmpty() }
         val inputPanelData = fcitx.runImmediately { inputPanelCached }
+        val statusAreaActions = fcitx.runImmediately { statusAreaActionsCached }
+        val inputMethodEntry = fcitx.runImmediately { inputMethodEntryCached }
         handleFcitxEvent(FcitxEvent.InputPanelEvent(inputPanelData))
+        handleFcitxEvent(
+            FcitxEvent.StatusAreaEvent(
+                FcitxEvent.StatusAreaEvent.Data(statusAreaActions, inputMethodEntry)
+            )
+        )
     }
 
     override fun handleFcitxEvent(it: FcitxEvent<*>) {
         when (it) {
+            is FcitxEvent.ClientPreeditEvent -> {
+                clientPreeditEmpty = it.data.isEmpty()
+            }
             is FcitxEvent.InputPanelEvent -> {
                 inputPanel = it.data
                 updateUi()
             }
             is FcitxEvent.PagedCandidateEvent -> {
-                paged = it.data
+                val isBuiltinPrediction = it.data.candidates.isNotEmpty() &&
+                        clientPreeditEmpty &&
+                        inputPanel.preedit.isEmpty() &&
+                        inputPanel.auxUp.isEmpty() &&
+                        inputPanel.auxDown.isEmpty()
+                if (isBuiltinPrediction) {
+                    paged = FcitxEvent.PagedCandidateEvent.Data.Empty
+                    fcitx.launchOnReady { f ->
+                        if (ModFcitxDefaults.isBuiltinPredictionCandidate(f)) {
+                            f.sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                        }
+                    }
+                } else {
+                    paged = it.data
+                }
                 updateUi()
+            }
+            is FcitxEvent.StatusAreaEvent -> {
+                val activePrediction = it.data.actions.firstOrNull { action ->
+                    ModFcitxDefaults.isBuiltinPredictionActive(action) &&
+                            action.name !in autoDisabledPredictionActions
+                }
+                if (activePrediction != null) {
+                    autoDisabledPredictionActions.add(activePrediction.name)
+                    fcitx.launchOnReady { f -> f.activateAction(activePrediction.id) }
+                }
             }
             else -> {}
         }

@@ -3,7 +3,10 @@
  */
 package org.fcitx.fcitx5.android.data.prefs
 
+import org.fcitx.fcitx5.android.core.Action
+import org.fcitx.fcitx5.android.input.status.StatusSwitchLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -13,6 +16,23 @@ class ModFcitxDefaultsTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
+
+    private fun action(
+        name: String,
+        icon: String = "",
+        shortText: String = "",
+        isChecked: Boolean = false,
+    ) = Action(
+        id = 1,
+        isSeparator = false,
+        isCheckable = true,
+        isChecked = isChecked,
+        name = name,
+        icon = icon,
+        shortText = shortText,
+        longText = shortText,
+        menu = null,
+    )
 
     @Test
     fun ensureIniKeyWritesMissingFileAndUpdatesTopLevelOnly() {
@@ -53,6 +73,55 @@ class ModFcitxDefaultsTest {
         val insertedText = withoutKey.readText(Charsets.UTF_8)
         assertTrue(insertedText.indexOf("Prediction=False") < insertedText.indexOf("[Other]"))
         assertTrue(insertedText.contains("[Other]\nPrediction=True"))
+    }
+
+    @Test
+    fun builtinPredictionActionsAreDetectedAndHidden() {
+        assertTrue(ModFcitxDefaults.isBuiltinPredictionAction("pinyin-prediction"))
+        assertTrue(ModFcitxDefaults.isBuiltinPredictionAction("table-prediction"))
+        assertTrue(ModFcitxDefaults.isBuiltinPredictionAction("jyutping-prediction"))
+        assertTrue(ModFcitxDefaults.isBuiltinPredictionAction("fcitx-rime-rime_ice-prediction"))
+        assertTrue(ModFcitxDefaults.isBuiltinPredictionAction("fcitx-rime-luna_pinyin-predict"))
+
+        assertFalse(ModFcitxDefaults.isBuiltinPredictionAction("chttrans"))
+        assertFalse(ModFcitxDefaults.isBuiltinPredictionAction("fcitx-rime-rime_frost-traditionalization"))
+        assertFalse(ModFcitxDefaults.isBuiltinPredictionAction("fcitx-rime-rime_frost-emoji"))
+
+        assertTrue(StatusSwitchLabel.hidden("pinyin-prediction"))
+        assertTrue(StatusSwitchLabel.hidden("table-prediction"))
+        assertTrue(StatusSwitchLabel.hidden("jyutping-prediction"))
+        assertTrue(StatusSwitchLabel.hidden("fcitx-rime-rime_ice-prediction"))
+        assertTrue(StatusSwitchLabel.hidden("fcitx-rime-rime_frost-pin_cand"))
+        assertFalse(StatusSwitchLabel.hidden("fcitx-rime-rime_frost-traditionalization"))
+    }
+
+    @Test
+    fun builtinPredictionActiveStateDetection() {
+        assertTrue(
+            ModFcitxDefaults.isBuiltinPredictionActive(
+                action("pinyin-prediction", icon = "fcitx-remind-active")
+            )
+        )
+        assertFalse(
+            ModFcitxDefaults.isBuiltinPredictionActive(
+                action("pinyin-prediction", icon = "fcitx-remind-inactive")
+            )
+        )
+        assertTrue(
+            ModFcitxDefaults.isBuiltinPredictionActive(
+                action("fcitx-rime-rime_ice-prediction", shortText = "开启预测 → 关闭预测")
+            )
+        )
+        assertFalse(
+            ModFcitxDefaults.isBuiltinPredictionActive(
+                action("fcitx-rime-rime_ice-prediction", shortText = "关闭预测 → 开启预测")
+            )
+        )
+        assertFalse(
+            ModFcitxDefaults.isBuiltinPredictionActive(
+                action("fcitx-rime-rime_frost-chinese_english", shortText = "翻译开 → 翻译关")
+            )
+        )
     }
 
     @Test
