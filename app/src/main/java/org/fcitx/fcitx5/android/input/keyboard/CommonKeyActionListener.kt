@@ -16,6 +16,7 @@ import org.fcitx.fcitx5.android.core.KeyStates
 import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.ModFcitxDefaults
 import org.fcitx.fcitx5.android.input.broadcast.PreeditEmptyStateComponent
 import org.fcitx.fcitx5.android.input.candidates.horizontal.HorizontalCandidateComponent
 import org.fcitx.fcitx5.android.input.dependency.context
@@ -72,14 +73,12 @@ class CommonKeyActionListener :
     }
 
     /**
-     * mod: nothing is being typed on the Fcitx thread, yet candidates exist = prediction words after a
-     * commit. Checked inside [postFcitxJob] against synchronous native caches so rapid key sequences
-     * never race against delayed UI-thread candidate updates.
+     * mod: nothing is being typed on the Fcitx thread, yet candidates exist = stray built-in
+     * prediction words after a commit. Checked inside [postFcitxJob] against synchronous native
+     * caches so rapid key sequences never race against delayed UI-thread candidate updates.
      */
     private fun FcitxAPI.isPredictionActive(): Boolean =
-        clientPreeditCached.isEmpty() &&
-                inputPanelCached.preedit.isEmpty() &&
-                candidateTotalCached > 0
+        ModFcitxDefaults.isBuiltinPredictionCandidate(this)
 
     private fun isNonLetterCharacter(action: FcitxKeyAction): Boolean =
         action.act.codePointCount(0, action.act.length) == 1 &&
@@ -129,11 +128,10 @@ class CommonKeyActionListener :
         KeyActionListener { action, _ ->
             when (action) {
                 is FcitxKeyAction -> {
-                    // mod: drop prediction words first on the Fcitx thread, or the engine picks the first one
+                    // mod: drop stray built-in prediction words first on the Fcitx thread
                     val nonLetter = isNonLetterCharacter(action)
-                    val spaceClears = kbdPrefs.spaceClearsPrediction.getValue()
                     service.postFcitxJob {
-                        if (nonLetter && spaceClears && isPredictionActive()) {
+                        if (nonLetter && isPredictionActive()) {
                             dismissPrediction()
                         } else if (nonLetter &&
                             action.act != "'" &&
@@ -152,7 +150,6 @@ class CommonKeyActionListener :
                     if (action.sym.sym == FcitxKeyMapping.FcitxKey_BackSpace) {
                         org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine.onBackspace()
                     }
-                    val spaceClears = kbdPrefs.spaceClearsPrediction.getValue()
                     service.postFcitxJob {
                         if (action.sym.sym == FcitxKeyMapping.FcitxKey_Return &&
                             (action.states == KeyStates.Virtual || action.states.states == 0u)
@@ -164,11 +161,10 @@ class CommonKeyActionListener :
                                 return@postFcitxJob
                             }
                         }
-                        if (spaceClears && isPredictionActive()) {
+                        if (isPredictionActive()) {
                             val sym = action.sym.sym
                             if (sym == FcitxKeyMapping.FcitxKey_space) {
-                                // mod: nothing is being typed but candidates are shown = prediction words after a
-                                // commit; clear them and type a space instead of picking the first one
+                                // mod: dismiss any stray built-in prediction and type a space
                                 dismissPrediction()
                                 service.lifecycleScope.launch { service.commitText(" ") }
                                 return@postFcitxJob

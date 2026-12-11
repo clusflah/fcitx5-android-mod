@@ -1,12 +1,14 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
  * mod: shorter labels for the 更多 panel tiles. Rime's switches are named "current → next"
- * (翻译关 → 翻译开, 开启预测 → 关闭预测, 简体 → 繁体); a tile only shows the current side, and for
+ * (翻译关 → 翻译开, 简体 → 繁体); a tile only shows the current side, and for
  * on / off switches drops the 开 / 关 words and shows the state by color instead.
  * A few 白霜 switches whose state words say little (💀 / 😄, 地 / 煋) get a fixed name, and
- * 固顶 is left off the panel.
+ * 固顶 / built-in prediction toggles are left off the panel.
  */
 package org.fcitx.fcitx5.android.input.status
+
+import org.fcitx.fcitx5.android.data.prefs.ModFcitxDefaults
 
 object StatusSwitchLabel {
 
@@ -35,7 +37,8 @@ object StatusSwitchLabel {
     private fun option(actionName: String?): String? =
         actionName?.takeIf { it.startsWith("fcitx-rime-") }?.substringAfterLast('-')
 
-    fun hidden(actionName: String) = option(actionName) in HIDDEN
+    fun hidden(actionName: String) =
+        option(actionName) in HIDDEN || ModFcitxDefaults.isBuiltinPredictionAction(actionName)
 
     fun of(text: String, actionName: String? = null): Shown {
         val sides = text.split('→').map { it.trim() }

@@ -21,10 +21,14 @@ import androidx.annotation.RequiresApi
 import androidx.core.view.updateLayoutParams
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+import org.fcitx.fcitx5.android.core.KeyStates
+import org.fcitx.fcitx5.android.core.KeySym
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.ManagedPreferenceProvider
+import org.fcitx.fcitx5.android.data.prefs.ModFcitxDefaults
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
@@ -560,16 +564,29 @@ class InputView(
         ).forEach { handleFcitxEvent(it) }
     }
 
+    private var lastInputPanelAuxEmpty = true
+    private val autoDisabledPredictionActions = mutableSetOf<String>()
+
     override fun handleFcitxEvent(it: FcitxEvent<*>) {
         when (it) {
             is FcitxEvent.CandidateListEvent -> {
-                broadcaster.onCandidateUpdate(it.data)
+                if (it.data.candidates.isNotEmpty() && preeditEmptyState.isEmpty && lastInputPanelAuxEmpty) {
+                    broadcaster.onCandidateUpdate(FcitxEvent.CandidateListEvent.Data(0, emptyArray()))
+                    fcitx.launchOnReady { f ->
+                        if (ModFcitxDefaults.isBuiltinPredictionCandidate(f)) {
+                            f.sendKey(KeySym(FcitxKeyMapping.FcitxKey_Escape), KeyStates.Virtual)
+                        }
+                    }
+                } else {
+                    broadcaster.onCandidateUpdate(it.data)
+                }
             }
             is FcitxEvent.ClientPreeditEvent -> {
                 preeditEmptyState.updatePreeditEmptyState(clientPreedit = it.data)
                 broadcaster.onClientPreeditUpdate(it.data)
             }
             is FcitxEvent.InputPanelEvent -> {
+                lastInputPanelAuxEmpty = it.data.auxUp.isEmpty() && it.data.auxDown.isEmpty()
                 preeditEmptyState.updatePreeditEmptyState(preedit = it.data.preedit)
                 broadcaster.onInputPanelUpdate(it.data)
             }
@@ -577,6 +594,14 @@ class InputView(
                 broadcaster.onImeUpdate(it.data)
             }
             is FcitxEvent.StatusAreaEvent -> {
+                val activePrediction = it.data.actions.firstOrNull { action ->
+                    ModFcitxDefaults.isBuiltinPredictionActive(action) &&
+                            action.name !in autoDisabledPredictionActions
+                }
+                if (activePrediction != null) {
+                    autoDisabledPredictionActions.add(activePrediction.name)
+                    fcitx.launchOnReady { f -> f.activateAction(activePrediction.id) }
+                }
                 punctuation.updatePunctuationMapping(it.data.actions)
                 broadcaster.onStatusAreaUpdate(it.data.actions)
             }

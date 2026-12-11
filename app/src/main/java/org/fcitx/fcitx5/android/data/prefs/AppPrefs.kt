@@ -259,11 +259,6 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         )
         val spaceSwipeMoveCursor =
             switch(R.string.space_swipe_move_cursor, "space_swipe_move_cursor", true)
-        // mod: while only prediction words are shown, space clears them and types a space
-        val spaceClearsPrediction = switch(
-            R.string.space_clears_prediction, "space_clears_prediction", true,
-            R.string.space_clears_prediction_summary
-        )
         // mod: 九宫格 (T9Keyboard)
         val t9Keyboard = switch(R.string.t9_keyboard, "t9_keyboard", false, R.string.t9_keyboard_summary)
         // mod: show tone marks on preedit pinyin (PreeditTone)
