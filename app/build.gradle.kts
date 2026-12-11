@@ -294,6 +294,10 @@ abstract class BundlePluginsTask : DefaultTask() {
     @get:InputFiles
     abstract val rimeData: ConfigurableFileCollection
 
+    /** optional extra incremental Rime dictionaries copied into cn_dicts/ and imported in rime_frost.dict.yaml */
+    @get:InputFiles
+    abstract val extraRimeDicts: ConfigurableFileCollection
+
     @get:OutputDirectory
     abstract val libsDir: DirectoryProperty
 
@@ -350,6 +354,26 @@ abstract class BundlePluginsTask : DefaultTask() {
         fs.copy {
             from(rimeData)
             into(rime.resolve("usr/share/rime-data"))
+        }
+        if (!extraRimeDicts.isEmpty) {
+            val cnDictsDir = rime.resolve("usr/share/rime-data/cn_dicts")
+            cnDictsDir.mkdirs()
+            fs.copy {
+                from(extraRimeDicts)
+                into(cnDictsDir)
+            }
+            val frostDict = rime.resolve("usr/share/rime-data/rime_frost.dict.yaml")
+            if (!frostDict.exists()) {
+                throw GradleException("Expected rime_frost.dict.yaml in ${frostDict.absolutePath}")
+            }
+            val text = frostDict.readText()
+            if (!text.contains("cn_dicts/mod_extra")) {
+                val anchor = "  - cn_dicts/ext"
+                if (!text.contains(anchor)) {
+                    throw GradleException("Expected '$anchor' import in rime_frost.dict.yaml")
+                }
+                frostDict.writeText(text.replaceFirst(anchor, "$anchor\n  - cn_dicts/mod_extra"))
+            }
         }
         // same format as DataDescriptorPlugin (:build-logic): path -> sha256, "" for directories
         val files = sortedMapOf<String, String>()
@@ -422,6 +446,63 @@ val fetchRimeFrost = tasks.register<FetchRimeFrostTask>("fetchRimeFrost") {
     outputDir.set(layout.buildDirectory.dir("rime-frost"))
 }
 
+val extraRimeDictUrl =
+    "https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/mod_extra.dict.yaml"
+val extraRimeDictSha256 = "6c3a1721cc026869c7d6e3057cf02289dc1279ccc596082dcfdf80ba4fdbd164"
+
+abstract class FetchExtraRimeDictTask : DefaultTask() {
+    @get:Input
+    abstract val dictUrl: Property<String>
+
+    @get:Input
+    abstract val expectedSha256: Property<String>
+
+    @get:Internal
+    abstract val repoRootDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    private fun fileSha256(file: File): String =
+        MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+
+    @TaskAction
+    fun run() {
+        val outDir = outputDir.get().asFile
+        outDir.mkdirs()
+        val dest = outDir.resolve("mod_extra.dict.yaml")
+        val want = expectedSha256.get()
+        if (dest.exists() && fileSha256(dest) == want) return
+
+        val localSrc = repoRootDir.get().asFile.resolve("tools/rime-extra-dict/output/mod_extra.dict.yaml")
+        if (localSrc.exists() && fileSha256(localSrc) == want) {
+            localSrc.copyTo(dest, overwrite = true)
+            return
+        }
+
+        val url = dictUrl.get()
+        logger.lifecycle("Downloading $url")
+        val tmp = outDir.resolve("mod_extra.dict.yaml.part")
+        URI(url).toURL().openStream().use { input ->
+            tmp.outputStream().use { out -> input.copyTo(out) }
+        }
+        val actual = fileSha256(tmp)
+        if (actual != want) {
+            tmp.delete()
+            throw GradleException("mod_extra.dict.yaml checksum mismatch: expected=$want actual=$actual")
+        }
+        if (dest.exists()) dest.delete()
+        check(tmp.renameTo(dest)) { "Failed to rename $tmp to $dest" }
+    }
+}
+
+val fetchExtraRimeDict = tasks.register<FetchExtraRimeDictTask>("fetchExtraRimeDict") {
+    dictUrl.set(extraRimeDictUrl)
+    expectedSha256.set(extraRimeDictSha256)
+    repoRootDir.set(rootProject.layout.projectDirectory)
+    outputDir.set(layout.buildDirectory.dir("rime-extra-dict"))
+}
+
 val bundlePlugins = tasks.register<BundlePluginsTask>("bundlePlugins") {
     bundledNativePlugins.forEach { p ->
         dependsOn(":plugin:$p:assembleRelease")
@@ -432,6 +513,7 @@ val bundlePlugins = tasks.register<BundlePluginsTask>("bundlePlugins") {
     // ClearURLs rules read by the clipboard filter from the app's assets
     rootAssets.from(rootDir.resolve("plugin/clipboard-filter/ClearURLsRules/data.min.json"))
     rimeData.from(fetchRimeFrost.flatMap { it.outputDir })
+    extraRimeDicts.from(fetchExtraRimeDict.flatMap { it.outputDir })
     libsDir.set(layout.buildDirectory.dir("generated/bundled/jniLibs"))
     assetsDir.set(layout.buildDirectory.dir("generated/bundled/assets"))
 }
