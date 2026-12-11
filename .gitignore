@@ -114,3 +114,7 @@ lint/tmp/
 
 # mod: offline neural pinyin candidate reranker outputs (trained separately on Colab)
 /tools/pinyin-rerank/output/
+
+# mod: extra Rime domain dictionary build outputs & local reference cache
+/tools/rime-extra-dict/output/
+/tools/rime-extra-dict/.cache/
