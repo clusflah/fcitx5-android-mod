@@ -166,7 +166,7 @@ class SetupCheckActivity : AppCompatActivity() {
         fun has(name: String) = "org.fcitx.fcitx5.android.plugin.$name$suffix" in installed || isBuiltIn(name)
         val rimeFiles = getExternalFilesDir(null)?.resolve("data/rime")?.listFiles()?.isNotEmpty() == true
         when {
-            isBuiltIn("rime") -> row(Status.Ok, "Rime 插件", "已内置（全家桶）。")
+            isBuiltIn("rime") -> row(Status.Ok, "Rime 插件", "已内置（含白霜拼音）。")
             has("rime") -> row(Status.Ok, "Rime 插件", "已安装。")
             rimeFiles -> row(Status.Bad, "Rime 插件",
                 "备份里有 Rime 用户文件（白霜拼音等），但还没有安装 Rime 插件。请安装用同一签名编译的 rime 插件 APK（包名带 $suffix）。")
@@ -186,8 +186,10 @@ class SetupCheckActivity : AppCompatActivity() {
         } else {
             row(Status.Info, "剪贴板同步插件", "未安装（不需要同步剪贴板可忽略）。")
         }
-        if (isBuiltIn("rime"))
+        if (isBuiltIn("rime") && isBuiltIn("clipboard_sync"))
             row(Status.Info, "插件管理", "全家桶已内置 Rime、剪贴板过滤和剪贴板同步，不需要另外安装。")
+        else if (isBuiltIn("rime"))
+            row(Status.Info, "插件管理", "主程序已内置 Rime（含白霜拼音）；如需剪贴板过滤、剪贴板同步等其他插件，安装后回到设置主页点击“检测到插件更改”即可加载。")
         else
             row(Status.Info, "插件管理", "安装插件后，回到设置主页点击顶部的“检测到插件更改”提示以重新加载。")
     }
@@ -321,6 +323,15 @@ class SetupCheckActivity : AppCompatActivity() {
                 else -> "开关已开启，但尚未导入或内置纠错模型。"
             }
             row(if (typo.isReady(this)) Status.Info else Status.Warn, "拼音打字纠错", statusText)
+        }
+        if (AppPrefs.getInstance().keyboard.candidateRerankEnabled.getValue()) {
+            val rr = org.fcitx.fcitx5.android.data.ai.CandidateRerankerEngine
+            val statusText = when {
+                rr.hasImported(this) -> "已开启，使用自定义导入的候选词语义重排模型。"
+                rr.hasBundled(this) -> "已开启，使用内置离线候选词语义重排模型。"
+                else -> "开关已开启，请在大模型设置导入重排模型（reranker_ctx + reranker_score + vocab）。"
+            }
+            row(if (rr.isReady(this)) Status.Info else Status.Info, "拼音候选词语义重排", statusText)
         }
     }
 

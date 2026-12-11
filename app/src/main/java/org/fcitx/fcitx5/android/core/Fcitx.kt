@@ -18,6 +18,7 @@ import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
+import org.fcitx.fcitx5.android.data.prefs.ModFcitxDefaults
 import org.fcitx.fcitx5.android.utils.ImmutableGraph
 import org.fcitx.fcitx5.android.utils.Locales
 import org.fcitx.fcitx5.android.utils.appContext
@@ -450,11 +451,17 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             """.trimIndent()
             )
             with(FcitxApplication.getInstance().directBootAwareContext) {
+                val extDataDir = getExternalFilesDir(null) ?: filesDir
+                ModFcitxDefaults.applyBeforeStartup(
+                    this,
+                    extDataDir,
+                    hasRime = plugins.any { it.name == "rime" }
+                )
                 startupFcitx(
                     locale,
                     dataDir,
                     nativeLibDir.toString(),
-                    (getExternalFilesDir(null) ?: filesDir).absolutePath,
+                    extDataDir.absolutePath,
                     (externalCacheDir ?: cacheDir).absolutePath,
                     extDomains.toTypedArray()
                 )

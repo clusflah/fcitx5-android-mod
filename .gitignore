@@ -111,3 +111,6 @@ lint/tmp/
 
 # mod: offline pinyin typo correction model outputs (trained separately on Colab)
 /tools/pinyin-typo/output/
+
+# mod: offline neural pinyin candidate reranker outputs (trained separately on Colab)
+/tools/pinyin-rerank/output/

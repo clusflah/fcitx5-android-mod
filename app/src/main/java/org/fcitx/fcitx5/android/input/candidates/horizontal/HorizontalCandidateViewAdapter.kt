@@ -29,13 +29,24 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
     var candidates: Array<CandidateWord> = arrayOf()
         private set
 
+    private var origIndices: IntArray = IntArray(0)
+
     var total = -1
         private set
 
     @SuppressLint("NotifyDataSetChanged")
     fun updateCandidates(data: Array<CandidateWord>, total: Int) {
         this.candidates = data
+        this.origIndices = IntArray(data.size) { it }
         this.total = total
+        notifyDataSetChanged()
+    }
+
+    /** mod: apply neural reranked display order while preserving true Fcitx candidate indices */
+    @SuppressLint("NotifyDataSetChanged")
+    fun applyRerankedOrder(reordered: Array<CandidateWord>, newOrigIndices: IntArray) {
+        this.candidates = reordered
+        this.origIndices = newOrigIndices
         notifyDataSetChanged()
     }
 
@@ -43,6 +54,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
     fun appendCandidates(more: Array<CandidateWord>) {
         val start = candidates.size
         candidates += more
+        origIndices += IntArray(more.size) { start + it }
         notifyItemRangeInserted(start, more.size)
     }
 
@@ -63,7 +75,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
 
     @CallSuper
     override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
-        holder.update(position, candidates[position])
+        holder.update(origIndices.getOrElse(position) { position }, candidates[position])
     }
 
     @CallSuper

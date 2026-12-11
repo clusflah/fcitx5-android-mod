@@ -248,6 +248,10 @@ val bundleAiModels = tasks.register<BundleAiModelsTask>("bundleAiModels") {
             "models/ime_predict/model.int8.onnx|tools/offline-predict/output/model.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/model.int8.onnx|dc49ce290e6a3334d8c3d816e4c09a0b1cbd1ac23d79c1cf98cd617f438d898a",
             "models/ime_predict/vocab.tsv|tools/offline-predict/output/vocab.tsv|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/vocab.tsv|8b2bcb1b3741eed8fb0a7b6214c8aff5983fea7d5b0ce1ed6791870b7c4ba939",
             "models/pinyin_typo/typo_model.int8.onnx|tools/pinyin-typo/output/typo_model.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/typo_model.int8.onnx|fa5ee24e15404943647b458ab3971538cf937f7f1b1f58e7766228ecd829e6c9",
+            "models/reranker/reranker_ctx.int8.onnx|tools/pinyin-rerank/output/reranker_ctx.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_ctx.int8.onnx|20196418fbbc5bdcbd141289eb3f21274836926a2a13f718704d4c5a5dc7d570",
+            "models/reranker/reranker_score.int8.onnx|tools/pinyin-rerank/output/reranker_score.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_score.int8.onnx|1f9e24cd0eb16ee054ca2cd9ce52e16455d9833425cf82822d32cf22e2338e12",
+            "models/reranker/reranker_vocab.txt|tools/pinyin-rerank/output/reranker_vocab.txt|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_vocab.txt|08c42ecabda241dba57c41db91c5fa04dfe8860ee866e801b7a80de3bb984fac",
+            "models/reranker/reranker_meta.json|tools/pinyin-rerank/output/reranker_meta.json|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_meta.json|c08bcdacd88fff03548cc2510dacea4cfb899cbb71879205070548ba43b93a49",
         )
     )
 }

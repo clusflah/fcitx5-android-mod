@@ -103,8 +103,18 @@ object DataManager {
 
         Timber.d("Detected plugin packages: ${pluginPackages.joinToString()}")
 
+        val bundled = BundledPlugins.descriptors()
+        val bundledNames = bundled.map { it.name }.toSet()
+
         // Parse plugin.xml
         for (packageName in pluginPackages) {
+            val shortName = packageName
+                .removePrefix(PluginDescriptor.pluginPackagePrefix)
+                .removeSuffix(PluginDescriptor.pluginPackageSuffix)
+            if (shortName in bundledNames) {
+                Timber.d("Skipping external plugin $packageName shadowed by bundled plugin")
+                continue
+            }
             val res = pm.getResourcesForApplication(packageName)
 
             @SuppressLint("DiscouragedApi")
@@ -175,8 +185,7 @@ object DataManager {
                 preloadFailed[packageName] = PluginLoadFailed.PluginDescriptorParseError
             }
         }
-        // all-in-one build: the plugins built into the app
-        return PluginSet(toLoad + BundledPlugins.descriptors(), preloadFailed)
+        return PluginSet(toLoad + bundled, preloadFailed)
     }
 
     fun sync() = lock.withLock {
@@ -207,7 +216,7 @@ object DataManager {
         // plugin name -> where its files are read from: assets and path prefix
         val pluginAssets = mutableMapOf<String, Pair<AssetManager, String>>()
 
-        // Add plugin's one by one (all-in-one: the built-in ones too)
+        // Add plugin's one by one (including built-in bundled plugins)
         for (plugin in parsedDescriptors) {
             if (plugin.bundled && !plugin.hasData) {
                 loadedPlugins.add(plugin)

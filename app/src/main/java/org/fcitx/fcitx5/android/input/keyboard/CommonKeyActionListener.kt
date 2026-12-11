@@ -102,7 +102,9 @@ class CommonKeyActionListener :
             // Chinese: select 1st candidate, except prediction candidates
             if (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty()) {
                 // preedit not empty, maybe there are candidates to select ...
-                if (!select(0)) {
+                val rerankedIdx = horizontalCandidate.rerankedTopIndexFor(inputPanelCached.preedit.toString())
+                val pick = if (rerankedIdx > 0) rerankedIdx else 0
+                if (!select(pick)) {
                     service.finishComposing()
                 }
             } else if (isPredictionActive()) {
@@ -133,6 +135,15 @@ class CommonKeyActionListener :
                     service.postFcitxJob {
                         if (nonLetter && spaceClears && isPredictionActive()) {
                             dismissPrediction()
+                        } else if (nonLetter &&
+                            action.act != "'" &&
+                            action.act.firstOrNull()?.isDigit() != true &&
+                            (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())
+                        ) {
+                            val rerankedIdx = horizontalCandidate.rerankedTopIndexFor(inputPanelCached.preedit.toString())
+                            if (rerankedIdx > 0) {
+                                select(rerankedIdx)
+                            }
                         }
                         sendKey(action.act, action.states.states, action.code)
                     }
@@ -164,6 +175,14 @@ class CommonKeyActionListener :
                             }
                             if (sym in 0x21..0x7e && !Character.isLetter(sym)) {
                                 dismissPrediction()
+                            }
+                        } else if (action.sym.sym == FcitxKeyMapping.FcitxKey_space &&
+                            (action.states == KeyStates.Virtual || action.states.states == 0u) &&
+                            (clientPreeditCached.isNotEmpty() || inputPanelCached.preedit.isNotEmpty())
+                        ) {
+                            val rerankedIdx = horizontalCandidate.rerankedTopIndexFor(inputPanelCached.preedit.toString())
+                            if (rerankedIdx > 0 && select(rerankedIdx)) {
+                                return@postFcitxJob
                             }
                         }
                         sendKey(action.sym, action.states)

@@ -33,7 +33,7 @@ data class PluginDescriptor(
     val hasService: Boolean,
     val versionName: String,
     val nativeLibraryDir: String,
-    /** all-in-one build: part of the app itself, see [BundledPlugins] */
+    /** bundled build: part of the app itself, see [BundledPlugins] */
     val bundled: Boolean = false,
     /** bundled only: has data files under assets/bundled/<name>/ */
     val hasData: Boolean = true,
