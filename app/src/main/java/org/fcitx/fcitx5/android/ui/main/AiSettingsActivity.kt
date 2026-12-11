@@ -30,6 +30,7 @@ import org.fcitx.fcitx5.android.data.ai.AiPrompt
 import org.fcitx.fcitx5.android.data.ai.AiProvider
 import org.fcitx.fcitx5.android.data.ai.AiTranslate
 import org.fcitx.fcitx5.android.data.ai.TranslateEngine
+import org.fcitx.fcitx5.android.data.ai.CandidateRerankerEngine
 import org.fcitx.fcitx5.android.data.ai.CloudConsent
 import org.fcitx.fcitx5.android.data.ai.OfflinePredict
 import org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine
@@ -65,6 +66,8 @@ class AiSettingsActivity : AppCompatActivity() {
     private lateinit var offlineDeleteBtn: Button
     private lateinit var typoStatusLabel: TextView
     private lateinit var typoDeleteBtn: Button
+    private lateinit var rerankStatusLabel: TextView
+    private lateinit var rerankDeleteBtn: Button
     private val predictModels = mutableMapOf<AiProvider, String>()
     private var shownPredictProvider: AiProvider? = null
 
@@ -86,6 +89,17 @@ class AiSettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val msg = PinyinTypoEngine.import(this@AiSettingsActivity, uris)
             refreshTypoStatus()
+            Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val pickRerankModelFiles = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        lifecycleScope.launch {
+            val msg = CandidateRerankerEngine.import(this@AiSettingsActivity, uris)
+            refreshRerankStatus()
             Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_LONG).show()
         }
     }
@@ -291,6 +305,48 @@ class AiSettingsActivity : AppCompatActivity() {
         })
         refreshTypoStatus()
 
+        // ---- 拼音候选词语义重排（离线 ONNX） ----
+        box.addView(header("拼音候选词语义重排（离线 ONNX）"))
+        box.addView(android.widget.CheckBox(this).apply {
+            text = "结合上文语境用神经网络重排中文候选词"
+            isChecked = kb.candidateRerankEnabled.getValue()
+            setOnCheckedChangeListener { _, checked -> kb.candidateRerankEnabled.setValue(checked) }
+        })
+        rerankStatusLabel = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        rerankDeleteBtn = Button(this, null, android.R.attr.buttonStyleSmall).apply {
+            text = "删除模型"
+            isAllCaps = false
+            setOnClickListener {
+                CandidateRerankerEngine.delete(this@AiSettingsActivity)
+                refreshRerankStatus()
+                val msg = if (CandidateRerankerEngine.hasBundled(this@AiSettingsActivity)) {
+                    "已删除自定义重排模型，恢复使用内置模型"
+                } else {
+                    "已删除离线重排模型"
+                }
+                Toast.makeText(this@AiSettingsActivity, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+        box.addView(rerankStatusLabel)
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(Button(context, null, android.R.attr.buttonStyleSmall).apply {
+                text = "导入重排模型"
+                isAllCaps = false
+                setOnClickListener { pickRerankModelFiles.launch(arrayOf("*/*")) }
+            })
+            addView(rerankDeleteBtn)
+        })
+        box.addView(TextView(this).apply {
+            textSize = 12f
+            text = "结合光标前已输入的句子和当前同音候选词做本地语义重排，解决长距上下文同音字词排序问题；" +
+                    "密码框、无痕模式及非中文输入自动停用，全部在手机本地运行。"
+        })
+        refreshRerankStatus()
+
         // ---- 图片生成 ----
         box.addView(header("图片生成"))
         imageSpinner = Spinner(this).apply {
@@ -483,6 +539,19 @@ class AiSettingsActivity : AppCompatActivity() {
         }
         typoDeleteBtn.text = if (bundled) "恢复内置模型" else "删除模型"
         typoDeleteBtn.visibility = if (imported) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshRerankStatus() {
+        if (!::rerankStatusLabel.isInitialized) return
+        val imported = CandidateRerankerEngine.hasImported(this)
+        val bundled = CandidateRerankerEngine.hasBundled(this)
+        rerankStatusLabel.text = when {
+            imported -> "状态：已导入自定义模型（${CandidateRerankerEngine.sizeMb(this)} MB，${CandidateRerankerEngine.MODEL_CTX_FILE} + ${CandidateRerankerEngine.MODEL_SCORE_FILE} + ${CandidateRerankerEngine.VOCAB_FILE}）"
+            bundled -> "状态：已内置（开箱即用，也可导入新模型覆盖）"
+            else -> "状态：尚未导入重排模型（需要 ${CandidateRerankerEngine.MODEL_CTX_FILE}、${CandidateRerankerEngine.MODEL_SCORE_FILE} 和 ${CandidateRerankerEngine.VOCAB_FILE}）"
+        }
+        rerankDeleteBtn.text = if (bundled) "恢复内置模型" else "删除模型"
+        rerankDeleteBtn.visibility = if (imported) View.VISIBLE else View.GONE
     }
 
     private fun destinationLabel() = TextView(this).apply {

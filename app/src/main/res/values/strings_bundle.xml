@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bundled_plugin">Built in</string>
+    <string name="bundled_rime">Rime</string>
+</resources>

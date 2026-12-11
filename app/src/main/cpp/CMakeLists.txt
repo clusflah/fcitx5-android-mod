@@ -44,7 +44,7 @@ add_library(pinyin-customphrase STATIC "${CHINESE_ADDONS_PINYIN_DIR}/customphras
 target_include_directories(pinyin-customphrase INTERFACE "${CHINESE_ADDONS_PINYIN_DIR}")
 target_link_libraries(pinyin-customphrase PRIVATE Fcitx5::Utils LibIME::Core)
 
-add_library(native-lib SHARED native-lib.cpp androidaddonloader/androidaddonloader.cpp onnx_predict.cpp onnx_typo.cpp)
+add_library(native-lib SHARED native-lib.cpp androidaddonloader/androidaddonloader.cpp onnx_predict.cpp onnx_typo.cpp onnx_rerank.cpp)
 target_include_directories(native-lib PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_link_libraries(native-lib
         log

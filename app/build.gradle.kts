@@ -1,5 +1,8 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import java.net.URI
 import java.security.MessageDigest
+import javax.inject.Inject
 
 plugins {
     id("org.fcitx.fcitx5.android.app-convention")
@@ -242,6 +245,10 @@ val bundleAiModels = tasks.register<BundleAiModelsTask>("bundleAiModels") {
             "models/ime_predict/model.int8.onnx|tools/offline-predict/output/model.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/model.int8.onnx|dc49ce290e6a3334d8c3d816e4c09a0b1cbd1ac23d79c1cf98cd617f438d898a",
             "models/ime_predict/vocab.tsv|tools/offline-predict/output/vocab.tsv|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/vocab.tsv|8b2bcb1b3741eed8fb0a7b6214c8aff5983fea7d5b0ce1ed6791870b7c4ba939",
             "models/pinyin_typo/typo_model.int8.onnx|tools/pinyin-typo/output/typo_model.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/typo_model.int8.onnx|fa5ee24e15404943647b458ab3971538cf937f7f1b1f58e7766228ecd829e6c9",
+            "models/reranker/reranker_ctx.int8.onnx|tools/pinyin-rerank/output/reranker_ctx.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_ctx.int8.onnx|20196418fbbc5bdcbd141289eb3f21274836926a2a13f718704d4c5a5dc7d570",
+            "models/reranker/reranker_score.int8.onnx|tools/pinyin-rerank/output/reranker_score.int8.onnx|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_score.int8.onnx|1f9e24cd0eb16ee054ca2cd9ce52e16455d9833425cf82822d32cf22e2338e12",
+            "models/reranker/reranker_vocab.txt|tools/pinyin-rerank/output/reranker_vocab.txt|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_vocab.txt|08c42ecabda241dba57c41db91c5fa04dfe8860ee866e801b7a80de3bb984fac",
+            "models/reranker/reranker_meta.json|tools/pinyin-rerank/output/reranker_meta.json|https://github.com/clusflah/fcitx5-android-mod/releases/download/ai-models-v1/reranker_meta.json|c08bcdacd88fff03548cc2510dacea4cfb899cbb71879205070548ba43b93a49",
         )
     )
 }
@@ -249,6 +256,172 @@ val bundleAiModels = tasks.register<BundleAiModelsTask>("bundleAiModels") {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(bundleAiModels, BundleAiModelsTask::assetsDir)
+    }
+}
+
+// ---- built-in Rime + rime-frost (白霜拼音, GPL-3.0) in release builds ----
+val bundledNativePlugins = listOf("rime")
+
+abstract class BundlePluginsTask : DefaultTask() {
+    /** plugin name -> its build/outputs/apk/release directory */
+    @get:Input
+    abstract val apkDirs: MapProperty<String, File>
+
+    @get:InputFiles
+    abstract val apkFiles: ConfigurableFileCollection
+
+    @get:InputFiles
+    abstract val rootAssets: ConfigurableFileCollection
+
+    /** a Rime configuration laid over the Rime plugin's shared data (rime-frost); may be empty */
+    @get:InputFiles
+    abstract val rimeData: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val libsDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assetsDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @get:Inject
+    abstract val archives: ArchiveOperations
+
+    @TaskAction
+    fun run() {
+        fs.delete { delete(libsDir, assetsDir) }
+        apkDirs.get().forEach { (name, dir) ->
+            val apk = dir.listFiles { f -> f.extension == "apk" }?.maxByOrNull { it.lastModified() }
+                ?: throw GradleException("No APK of plugin $name in $dir")
+            fs.copy {
+                from(archives.zipTree(apk)) { include("lib/**/*.so") }
+                eachFile { relativePath = RelativePath(true, *relativePath.segments.drop(1).toTypedArray()) }
+                includeEmptyDirs = false
+                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+                into(libsDir)
+            }
+            fs.copy {
+                from(archives.zipTree(apk)) { include("assets/**") }
+                eachFile {
+                    relativePath = RelativePath(true, "bundled", name, *relativePath.segments.drop(1).toTypedArray())
+                }
+                includeEmptyDirs = false
+                into(assetsDir)
+            }
+        }
+        if (!rimeData.isEmpty) addRimeData(assetsDir.get().asFile.resolve("bundled/rime"))
+        if (!rootAssets.isEmpty) {
+            fs.copy {
+                from(rootAssets)
+                into(assetsDir)
+            }
+        }
+    }
+
+    /** Copies [rimeData] into the Rime plugin's rime-data and rewrites its data descriptor. */
+    private fun addRimeData(rime: File) {
+        val descriptorFile = rime.resolve("descriptor.json")
+        @Suppress("UNCHECKED_CAST")
+        val old = JsonSlurper().parse(descriptorFile) as Map<String, Any?>
+        val added = rimeData.files.flatMap { it.list()?.toList().orEmpty() }.toSet()
+        // drop symlinks the new data replaces with real files (rime-data/opencc -> usr/share/opencc)
+        @Suppress("UNCHECKED_CAST")
+        val symlinks = (old["symlinks"] as? Map<String, String>).orEmpty().filterKeys { key ->
+            !key.startsWith("usr/share/rime-data/") ||
+                key.removePrefix("usr/share/rime-data/").substringBefore('/') !in added
+        }
+        fs.copy {
+            from(rimeData)
+            into(rime.resolve("usr/share/rime-data"))
+        }
+        // same format as DataDescriptorPlugin (:build-logic): path -> sha256, "" for directories
+        val files = sortedMapOf<String, String>()
+        rime.walkTopDown().filter { it != rime && it != descriptorFile }.forEach { f ->
+            files[f.relativeTo(rime).invariantSeparatorsPath] = if (f.isDirectory) "" else sha256(f.readBytes())
+        }
+        val sha = sha256((files + symlinks).entries.joinToString { it.key + it.value }.toByteArray())
+        descriptorFile.writeText(
+            JsonOutput.toJson(mapOf("sha256" to sha, "files" to files, "symlinks" to symlinks))
+        )
+    }
+
+    private fun sha256(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+}
+
+// 白霜拼音 (gaboolic/rime-frost, GPL-3.0) as the built-in Rime configuration: downloaded at a fixed
+// commit and checked against a hash of its files (archives from GitHub aren't byte-stable).
+// Left out: others/ (images, word lists for maintenance), the unused Tencent dictionary, README.
+val rimeFrostCommit = "b356b525200627201730b0f13f52a6b7a1500193"
+val rimeFrostContentSha256 = "d13e7e9e3e91a69158cc74b67b030504b83f2d07e129944def3639e1a0dbb5ce"
+
+abstract class FetchRimeFrostTask : DefaultTask() {
+    @get:Input
+    abstract val commit: Property<String>
+
+    @get:Input
+    abstract val contentSha256: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @get:Inject
+    abstract val archives: ArchiveOperations
+
+    @TaskAction
+    fun run() {
+        val archive = temporaryDir.resolve("rime-frost.tar.gz")
+        val url = "https://github.com/gaboolic/rime-frost/archive/${commit.get()}.tar.gz"
+        logger.lifecycle("Downloading $url")
+        URI(url).toURL().openStream().use { i -> archive.outputStream().use { o -> i.copyTo(o) } }
+        val out = outputDir.get().asFile
+        fs.delete { delete(out) }
+        fs.copy {
+            from(archives.tarTree(archives.gzip(archive)))
+            exclude("*/others/**", "*/README.md", "*/cn_dicts/tencent.dict.yaml", "*/.*", "*/.*/**")
+            eachFile { relativePath = RelativePath(true, *relativePath.segments.drop(1).toTypedArray()) }
+            includeEmptyDirs = false
+            into(out)
+        }
+        archive.delete()
+        val md = MessageDigest.getInstance("SHA-256")
+        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        val lines = out.walkTopDown().filter { it.isFile }
+            .map { it.relativeTo(out).invariantSeparatorsPath to it }
+            .sortedBy { it.first }
+            .joinToString("") { (path, f) -> "$path ${hex(MessageDigest.getInstance("SHA-256").digest(f.readBytes()))}\n" }
+        val actual = hex(md.digest(lines.toByteArray()))
+        if (actual != contentSha256.get()) throw GradleException("rime-frost content hash mismatch: $actual")
+    }
+}
+
+val fetchRimeFrost = tasks.register<FetchRimeFrostTask>("fetchRimeFrost") {
+    commit.set(rimeFrostCommit)
+    contentSha256.set(rimeFrostContentSha256)
+    outputDir.set(layout.buildDirectory.dir("rime-frost"))
+}
+
+val bundlePlugins = tasks.register<BundlePluginsTask>("bundlePlugins") {
+    bundledNativePlugins.forEach { p ->
+        dependsOn(":plugin:$p:assembleRelease")
+        val dir = rootDir.resolve("plugin/$p/build/outputs/apk/release")
+        apkDirs.put(p, dir)
+        apkFiles.from(fileTree(dir) { include("*.apk") })
+    }
+    rimeData.from(fetchRimeFrost.flatMap { it.outputDir })
+    libsDir.set(layout.buildDirectory.dir("generated/bundled/jniLibs"))
+    assetsDir.set(layout.buildDirectory.dir("generated/bundled/assets"))
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(bundlePlugins, BundlePluginsTask::libsDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(bundlePlugins, BundlePluginsTask::assetsDir)
     }
 }
 

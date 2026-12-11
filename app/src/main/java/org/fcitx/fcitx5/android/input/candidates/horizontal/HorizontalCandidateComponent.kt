@@ -8,15 +8,30 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 import android.content.res.Configuration
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
+import android.os.Build
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.core.view.updateLayoutParams
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.CapabilityFlag
+import org.fcitx.fcitx5.android.core.CapabilityFlags
+import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.core.FcitxEvent
+import org.fcitx.fcitx5.android.core.InputMethodEntry
 import org.fcitx.fcitx5.android.daemon.launchOnReady
+import org.fcitx.fcitx5.android.data.ai.CandidateRerankerEngine
+import org.fcitx.fcitx5.android.data.ai.RerankerPolicy
+import org.fcitx.fcitx5.android.data.otp.OtpCodeManager
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.BooleanKey.ExpandedCandidatesEmpty
 import org.fcitx.fcitx5.android.input.bar.ExpandButtonStateMachine.TransitionEvent.ExpandedCandidatesUpdated
@@ -30,6 +45,7 @@ import org.fcitx.fcitx5.android.input.keyboard.T9Pinyin
 import org.fcitx.fcitx5.android.input.dependency.UniqueViewComponent
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.fcitx
+import org.fcitx.fcitx5.android.input.dependency.inputMethodService
 import org.fcitx.fcitx5.android.input.dependency.inputView
 import org.fcitx.fcitx5.android.input.dependency.theme
 import org.mechdancer.dependency.manager.must
@@ -45,7 +61,78 @@ class HorizontalCandidateComponent :
     private val fcitx by manager.fcitx()
     private val theme by manager.theme()
     private val inputView by manager.inputView()
+    private val service by manager.inputMethodService()
     private val bar: KawaiiBarComponent by manager.must()
+
+    private data class RerankedTopSnapshot(val preedit: String, val origIndex: Int, val text: String)
+
+    private var fieldBlocked = false
+    private var isChineseIme = true
+    private var currentPreedit = ""
+    private var rerankJob: Job? = null
+    private var prewarmJob: Job? = null
+    @Volatile
+    private var rerankedTop: RerankedTopSnapshot? = null
+
+    fun rerankedTopIndexFor(preedit: String): Int {
+        val snap = rerankedTop ?: return -1
+        return if (snap.preedit == preedit && snap.origIndex > 0) snap.origIndex else -1
+    }
+
+    override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
+        val klass = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        val isAccountOrSecret = (klass == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+                variation == InputType.TYPE_TEXT_VARIATION_URI
+            ))
+        val noPersonalized = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        fieldBlocked = capFlags.has(CapabilityFlag.Password) ||
+            noPersonalized ||
+            OtpCodeManager.looksLikeCodeField(info) ||
+            klass == InputType.TYPE_CLASS_NUMBER ||
+            klass == InputType.TYPE_CLASS_PHONE ||
+            isAccountOrSecret
+        rerankJob?.cancel()
+        prewarmJob?.cancel()
+        rerankedTop = null
+    }
+
+    override fun onImeUpdate(ime: InputMethodEntry) {
+        isChineseIme = ime.languageCode.startsWith("zh")
+        if (!isChineseIme) {
+            rerankJob?.cancel()
+            rerankedTop = null
+        }
+    }
+
+    override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        currentPreedit = data.preedit.toString()
+        if (currentPreedit.isEmpty()) {
+            rerankJob?.cancel()
+            rerankedTop = null
+        }
+    }
+
+    override fun onSelectionUpdate(start: Int, end: Int) {
+        if (fieldBlocked || !isChineseIme || currentPreedit.isNotEmpty()) return
+        if (!AppPrefs.getInstance().keyboard.candidateRerankEnabled.getValue()) return
+        if (!CandidateRerankerEngine.isReady(context)) return
+        prewarmJob?.cancel()
+        prewarmJob = service.lifecycleScope.launch {
+            delay(80)
+            if (currentPreedit.isNotEmpty() || fieldBlocked) return@launch
+            val before = runCatching {
+                service.currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+            }.getOrNull().orEmpty()
+            runCatching { CandidateRerankerEngine.prewarmContext(context, before) }
+        }
+    }
 
     private val fillStylePref by AppPrefs.getInstance().keyboard.horizontalCandidateStyle
 
@@ -188,6 +275,8 @@ class HorizontalCandidateComponent :
                 layoutFlexGrow = 1f
             }
         }
+        rerankJob?.cancel()
+        rerankedTop = null
         stretched = false
         adapter.updateCandidates(candidates, total)
         // mod: a new list starts scrolled to its first candidate
@@ -195,6 +284,45 @@ class HorizontalCandidateComponent :
         // empty candidates don't trigger `onLayoutCompleted()`
         if (candidates.isEmpty()) {
             refreshExpanded(0)
+        } else {
+            scheduleRerank(candidates)
+        }
+    }
+
+    private fun scheduleRerank(candidates: Array<CandidateWord>) {
+        if (!AppPrefs.getInstance().keyboard.candidateRerankEnabled.getValue()) return
+        if (fieldBlocked || !isChineseIme || candidates.size < 2) return
+        val preeditSnapshot = currentPreedit
+        if (preeditSnapshot.isEmpty() || !CandidateRerankerEngine.isReady(context)) return
+
+        rerankJob = service.lifecycleScope.launch {
+            val editorBefore = runCatching {
+                service.currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
+            }.getOrNull().orEmpty()
+            val hanziPrefix = RerankerPolicy.extractHanziPreeditPrefix(preeditSnapshot)
+            val fullCtx = editorBefore + hanziPrefix
+            val res = try {
+                CandidateRerankerEngine.rerank(context, fullCtx, candidates)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+
+            if (adapter.candidates !== candidates) return@launch
+            if (currentPreedit != preeditSnapshot) return@launch
+            // Anti-flicker SLA: ignore late updates or if user already scrolled horizontally
+            if (res.elapsedMs > 65L) return@launch
+            if (layoutManager.findFirstCompletelyVisibleItemPosition() > 0) return@launch
+
+            stretched = false
+            adapter.applyRerankedOrder(res.reorderedCandidates, res.reorderedOrigIndices)
+            view.scrollToPosition(0)
+            rerankedTop = RerankedTopSnapshot(
+                preedit = preeditSnapshot,
+                origIndex = res.topOrigIndex,
+                text = res.reorderedCandidates[0].text
+            )
         }
     }
 }

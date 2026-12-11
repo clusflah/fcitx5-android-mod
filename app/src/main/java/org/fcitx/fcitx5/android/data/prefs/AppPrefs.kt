@@ -152,6 +152,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             ManagedPreference.PBool(sharedPreferences, "pinyin_typo_auto_correct", true).apply { register() }
         val pinyinTypoTouchAware =
             ManagedPreference.PBool(sharedPreferences, "pinyin_typo_touch_aware", true).apply { register() }
+        // mod: context-aware neural Chinese pinyin candidate reranker (CandidateRerankerEngine)
+        val candidateRerankEnabled =
+            ManagedPreference.PBool(sharedPreferences, "candidate_rerank_enabled", true).apply { register() }
 
         init {
             ManagedPreferenceUi.Link(

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bundled_plugin">內建</string>
+    <string name="bundled_rime">中州韻（Rime）</string>
+</resources>
