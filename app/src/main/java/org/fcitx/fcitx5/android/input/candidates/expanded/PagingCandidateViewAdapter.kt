@@ -30,8 +30,12 @@ open class PagingCandidateViewAdapter(val theme: Theme) :
     var offset = 0
         private set
 
-    fun refreshWithOffset(offset: Int) {
+    var rerankMapper: RerankedExpandedMapper? = null
+        private set
+
+    fun refreshWithOffset(offset: Int, mapper: RerankedExpandedMapper? = null) {
         this.offset = offset
+        this.rerankMapper = mapper
         refresh()
     }
 
@@ -41,6 +45,7 @@ open class PagingCandidateViewAdapter(val theme: Theme) :
 
     override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
         val candidate = getItem(position) ?: CandidateWord.Empty
-        holder.update(position + offset, candidate)
+        val displayIdx = position + offset
+        holder.update(rerankMapper?.origIndexOf(displayIdx) ?: displayIdx, candidate)
     }
 }

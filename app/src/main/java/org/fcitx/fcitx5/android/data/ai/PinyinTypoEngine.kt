@@ -22,7 +22,7 @@ object PinyinTypoEngine {
     private const val BUNDLED_ASSET_DIR = "models/pinyin_typo"
     private const val STAMP_FILE = ".bundled_stamp"
     private const val MAX_SEQ_LEN = 48
-    private const val IDLE_RELEASE_MS = 5 * 60 * 1000L
+    private const val IDLE_RELEASE_MS = 2 * 60 * 1000L
 
     sealed class TypoDecision {
         data class AutoCorrect(val original: String, val corrected: String) : TypoDecision()
@@ -151,6 +151,30 @@ object PinyinTypoEngine {
         }
     }
 
+    /**
+     * Synchronizes [touchHistory] after auto-correct or pill suggestion replaces the
+     * trailing [expectedTail] with [replacement], keeping subsequent touch alignment accurate.
+     */
+    fun onPreeditReplaced(expectedTail: String, replacement: String) {
+        synchronized(touchLock) {
+            val drop = minOf(expectedTail.length, touchHistory.size)
+            repeat(drop) {
+                touchHistory.removeAt(touchHistory.lastIndex)
+            }
+            for (ch in replacement.lowercase()) {
+                if (ch in 'a'..'z' || ch == '\'') {
+                    if (touchHistory.size >= 96) {
+                        touchHistory.removeAt(0)
+                    }
+                    touchHistory.add(TouchSample(ch, 0f, 0f))
+                }
+            }
+        }
+    }
+
+    internal fun alignTouchCoordsForTest(raw: String, touchAware: Boolean): FloatArray =
+        alignTouchCoords(raw, touchAware)
+
     fun resetSession() {
         suppressedThisSession = false
         synchronized(touchLock) {
@@ -215,7 +239,7 @@ object PinyinTypoEngine {
             hasBundled(ctx) -> ensureBundledExtractedLocked(ctx)
             else -> throw AiException("尚未导入离线拼音纠错模型")
         }
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+        val threads = 2
         val h = PinyinTypoNative.nativeCreate(File(activeDir, MODEL_FILE).absolutePath, threads)
         sessionHandle = h
         return h
@@ -227,6 +251,14 @@ object PinyinTypoEngine {
         if (sessionHandle != 0L) {
             runCatching { PinyinTypoNative.nativeRelease(sessionHandle) }
             sessionHandle = 0L
+        }
+    }
+
+    fun preExtractIfNeeded(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        if (hasImported(appCtx) || !hasBundled(appCtx)) return
+        synchronized(nativeLock) {
+            ensureBundledExtractedLocked(appCtx)
         }
     }
 
