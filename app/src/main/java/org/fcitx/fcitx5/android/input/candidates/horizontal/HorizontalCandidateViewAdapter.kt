@@ -35,6 +35,8 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
 
     var textSizeSp: Float = 16f
 
+    var onAppended: ((start: Int, more: Array<CandidateWord>) -> Unit)? = null
+
     @SuppressLint("NotifyDataSetChanged")
     fun updateCandidates(data: Array<CandidateWord>, total: Int) {
         this.candidates = data
@@ -51,6 +53,25 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         notifyDataSetChanged()
     }
 
+    /** mod: populate a row slice with explicit original Fcitx indices */
+    @SuppressLint("NotifyDataSetChanged")
+    fun updateSlice(data: Array<CandidateWord>, origIds: IntArray) {
+        this.candidates = data
+        this.origIndices = origIds
+        this.total = data.size
+        notifyDataSetChanged()
+    }
+
+    /** mod: append items with explicit original Fcitx indices to a row slice */
+    fun appendSlice(more: Array<CandidateWord>, moreOrigIds: IntArray) {
+        if (more.isEmpty()) return
+        val start = candidates.size
+        candidates += more
+        origIndices += moreOrigIds
+        total = candidates.size
+        notifyItemRangeInserted(start, more.size)
+    }
+
     /** mod: immutable snapshot of current display order and original Fcitx indices */
     fun snapshotOrder(): Pair<Array<CandidateWord>, IntArray> =
         candidates.copyOf() to origIndices.copyOf()
@@ -61,6 +82,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         candidates += more
         origIndices += IntArray(more.size) { start + it }
         notifyItemRangeInserted(start, more.size)
+        onAppended?.invoke(start, more)
     }
 
     override fun getItemCount() = candidates.size

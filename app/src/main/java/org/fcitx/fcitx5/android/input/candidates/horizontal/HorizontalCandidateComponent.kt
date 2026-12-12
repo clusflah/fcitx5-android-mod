@@ -10,12 +10,14 @@ import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
 import android.os.Build
 import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -57,7 +59,7 @@ import kotlin.math.max
 private const val T9_CANDIDATES_PER_ROW = 5
 
 class HorizontalCandidateComponent :
-    UniqueViewComponent<HorizontalCandidateComponent, RecyclerView>(), InputBroadcastReceiver {
+    UniqueViewComponent<HorizontalCandidateComponent, LinearLayout>(), InputBroadcastReceiver {
 
     private val context by manager.context()
     private val fcitx by manager.fcitx()
@@ -181,7 +183,7 @@ class HorizontalCandidateComponent :
         )
     }
 
-    val adapter: HorizontalCandidateViewAdapter by lazy {
+    private fun createRowAdapter(): HorizontalCandidateViewAdapter =
         object : HorizontalCandidateViewAdapter(theme) {
             init {
                 textSizeSp = candidateFontSizePref.toFloat()
@@ -194,8 +196,6 @@ class HorizontalCandidateComponent :
                     width = RecyclerView.LayoutParams.WRAP_CONTENT
                     height = RecyclerView.LayoutParams.MATCH_PARENT
                 }
-                // mod: two-row bar is flipped vertically (see applyRowFlip); flip items back upright
-                holder.itemView.scaleY = if (isTwoRowActive) -1f else 1f
                 holder.itemView.setOnClickListener {
                     fcitx.launchOnReady { it.select(holder.idx) }
                 }
@@ -211,12 +211,46 @@ class HorizontalCandidateComponent :
                 super.onViewRecycled(holder)
             }
         }
+
+    /** Canonical adapter holding all candidates in display order (used directly in 1-row mode & by expanded window). */
+    val adapter: HorizontalCandidateViewAdapter by lazy {
+        createRowAdapter().apply {
+            onAppended = { start, more ->
+                if (isTwoRowActive) appendToTwoRows(start, more)
+            }
+        }
     }
 
-    private val singleRowLayoutManager: LinearLayoutManager by lazy {
-        object : LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false) {
+    private val bottomAdapter: HorizontalCandidateViewAdapter by lazy { createRowAdapter() }
+    private val topAdapter: HorizontalCandidateViewAdapter by lazy { createRowAdapter() }
+
+    private fun refreshExpandedForTwoRows() {
+        val totalLoaded = adapter.candidates.size
+        if (totalLoaded <= 0) {
+            refreshExpanded(0)
+            return
+        }
+        val bLast = bottomLayoutManager.findLastCompletelyVisibleItemPosition()
+        val tLast = topLayoutManager.findLastCompletelyVisibleItemPosition()
+        val bAllFit = bLast >= bottomAdapter.itemCount - 1
+        val tAllFit = topAdapter.itemCount == 0 || tLast >= topAdapter.itemCount - 1
+        if (bAllFit && tAllFit) {
+            refreshExpanded(totalLoaded)
+            return
+        }
+        val bNext = if (bLast >= 0) bLast * 2 + 2 else 0
+        val tNext = if (topAdapter.itemCount == 0) totalLoaded else if (tLast >= 0) tLast * 2 + 3 else 1
+        refreshExpanded(minOf(bNext, tNext).coerceIn(1, totalLoaded))
+    }
+
+    private val bottomLayoutManager: LinearLayoutManager by lazy {
+        object : LinearLayoutManager(context, HORIZONTAL, false) {
             override fun onLayoutCompleted(state: RecyclerView.State) {
                 super.onLayoutCompleted(state)
+                if (isTwoRowActive) {
+                    refreshExpandedForTwoRows()
+                    return
+                }
                 val cnt = childCount
                 if (layoutFlexGrow > 0f && !stretched && cnt > 0 && cnt == itemCount) {
                     // everything fits: spread the free space over the candidates (once; changing
@@ -241,48 +275,46 @@ class HorizontalCandidateComponent :
         }
     }
 
-    private val twoRowLayoutManager: StaggeredGridLayoutManager by lazy {
-        object : StaggeredGridLayoutManager(2, HORIZONTAL) {
-            init {
-                gapStrategy = GAP_HANDLING_NONE
-            }
-
-            override fun onLayoutCompleted(state: RecyclerView.State?) {
+    private val topLayoutManager: LinearLayoutManager by lazy {
+        object : LinearLayoutManager(context, HORIZONTAL, false) {
+            override fun onLayoutCompleted(state: RecyclerView.State) {
                 super.onLayoutCompleted(state)
-                val count = itemCount
-                if (count <= 0) {
-                    refreshExpanded(0)
-                    return
-                }
-                val lastPositions = findLastCompletelyVisibleItemPositions(null).filter { it >= 0 }
-                if (lastPositions.isEmpty()) {
-                    refreshExpanded(0)
-                    return
-                }
-                val maxPos = lastPositions.max()
-                val minPos = lastPositions.min()
-                val visibleCount = if (maxPos >= count - 1 && (minPos >= count - 2 || count <= 1)) {
-                    count
-                } else {
-                    (minPos + 1).coerceAtLeast(1)
-                }
-                refreshExpanded(visibleCount)
+                if (isTwoRowActive) refreshExpandedForTwoRows()
             }
         }
     }
 
-    private val activeLayoutManager: RecyclerView.LayoutManager
-        get() = if (isTwoRowActive) twoRowLayoutManager else singleRowLayoutManager
+    private fun syncTwoRowSlices() {
+        val (words, origIds) = adapter.snapshotOrder()
+        val n = words.size
+        val bSize = (n + 1) / 2
+        val tSize = n / 2
+        val bWords = Array(bSize) { words[it * 2] }
+        val bIds = IntArray(bSize) { origIds[it * 2] }
+        val tWords = Array(tSize) { words[it * 2 + 1] }
+        val tIds = IntArray(tSize) { origIds[it * 2 + 1] }
+        bottomAdapter.textSizeSp = adapter.textSizeSp
+        topAdapter.textSizeSp = adapter.textSizeSp
+        bottomAdapter.updateSlice(bWords, bIds)
+        topAdapter.updateSlice(tWords, tIds)
+    }
 
-    /**
-     * mod: StaggeredGridLayoutManager always fills the top row first. Flipping the bar vertically
-     * (and each item back, in onBindViewHolder) puts the first / most frequent candidates on the
-     * bottom row, nearer the keys. Touches and popup anchors follow the view transforms.
-     */
-    private fun applyRowFlip() {
-        val flip = if (isTwoRowActive) -1f else 1f
-        view.scaleY = flip
-        for (i in 0 until view.childCount) view.getChildAt(i).scaleY = flip
+    private fun appendToTwoRows(start: Int, more: Array<CandidateWord>) {
+        if (more.isEmpty()) return
+        val bWords = ArrayList<CandidateWord>((more.size + 1) / 2)
+        val bIds = ArrayList<Int>((more.size + 1) / 2)
+        val tWords = ArrayList<CandidateWord>((more.size + 1) / 2)
+        val tIds = ArrayList<Int>((more.size + 1) / 2)
+        for (i in more.indices) {
+            val idx = start + i
+            if (idx % 2 == 0) {
+                bWords.add(more[i]); bIds.add(idx)
+            } else {
+                tWords.add(more[i]); tIds.add(idx)
+            }
+        }
+        if (bWords.isNotEmpty()) bottomAdapter.appendSlice(bWords.toTypedArray(), bIds.toIntArray())
+        if (tWords.isNotEmpty()) topAdapter.appendSlice(tWords.toTypedArray(), tIds.toIntArray())
     }
 
     @Suppress("NotifyDataSetChanged")
@@ -291,21 +323,30 @@ class HorizontalCandidateComponent :
         val wantSize = candidateFontSizePref.toFloat()
         val sizeChanged = adapter.textSizeSp != wantSize
         adapter.textSizeSp = wantSize
+        bottomAdapter.textSizeSp = wantSize
+        topAdapter.textSizeSp = wantSize
         val modeChanged = isTwoRowActive != wantTwoRow
         if (modeChanged) {
             isTwoRowActive = wantTwoRow
-            view.layoutManager = activeLayoutManager
-            applyRowFlip()
+            topRecyclerView.visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
+            rowDividerView.visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
+            bottomRecyclerView.adapter = if (isTwoRowActive) bottomAdapter else adapter
             if (isTwoRowActive) {
                 layoutMinWidth = 0
                 layoutFlexGrow = 0f
-                twoRowLayoutManager.invalidateSpanAssignments()
+                syncTwoRowSlices()
             }
         }
-        if ((modeChanged || sizeChanged) && adapter.itemCount > 0) {
+        if ((modeChanged || sizeChanged) && adapter.candidates.isNotEmpty()) {
             stretched = false
-            adapter.notifyDataSetChanged()
-            view.scrollToPosition(0)
+            if (isTwoRowActive) {
+                syncTwoRowSlices()
+                topRecyclerView.scrollToPosition(0)
+                bottomRecyclerView.scrollToPosition(0)
+            } else {
+                adapter.notifyDataSetChanged()
+                bottomRecyclerView.scrollToPosition(0)
+            }
         }
     }
 
@@ -323,7 +364,38 @@ class HorizontalCandidateComponent :
         return if (T9Pinyin.active) perSlot else minOf(perSlot, view.dp(42))
     }
 
-    override val view by lazy {
+    private var syncingScroll = false
+
+    private val scrollLoader by lazy { CandidateScrollLoader(fcitx, adapter) }
+
+    private val topRecyclerView: RecyclerView by lazy {
+        RecyclerView(context).apply {
+            itemAnimator = null
+            adapter = topAdapter
+            layoutManager = topLayoutManager
+            addItemDecoration(CandidateDividerDecoration(dividerDrawable))
+            addOnScrollListener(scrollLoader)
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                    if (!isTwoRowActive || dx == 0 || syncingScroll) return
+                    syncingScroll = true
+                    bottomRecyclerView.scrollBy(dx, 0)
+                    syncingScroll = false
+                }
+            })
+            org.fcitx.fcitx5.android.input.glass.Glass.attachScrollInvalidator(this, theme)
+            visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
+        }
+    }
+
+    private val rowDividerView: View by lazy {
+        View(context).apply {
+            setBackgroundColor(theme.dividerColor)
+            visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
+        }
+    }
+
+    private val bottomRecyclerView: RecyclerView by lazy {
         object : RecyclerView(context) {
             override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                 super.onSizeChanged(w, h, oldw, oldh)
@@ -334,12 +406,40 @@ class HorizontalCandidateComponent :
         }.apply {
             id = R.id.candidate_view
             itemAnimator = null
-            adapter = this@HorizontalCandidateComponent.adapter
-            layoutManager = activeLayoutManager
+            adapter = if (isTwoRowActive) bottomAdapter else this@HorizontalCandidateComponent.adapter
+            layoutManager = bottomLayoutManager
             addItemDecoration(CandidateDividerDecoration(dividerDrawable))
-            addOnScrollListener(CandidateScrollLoader(fcitx, this@HorizontalCandidateComponent.adapter))
+            addOnScrollListener(scrollLoader)
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                    if (!isTwoRowActive || dx == 0 || syncingScroll) return
+                    syncingScroll = true
+                    topRecyclerView.scrollBy(dx, 0)
+                    syncingScroll = false
+                }
+            })
             org.fcitx.fcitx5.android.input.glass.Glass.attachScrollInvalidator(this, theme)
-            scaleY = if (isTwoRowActive) -1f else 1f
+        }
+    }
+
+    override val view: LinearLayout by lazy {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                topRecyclerView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+            addView(
+                rowDividerView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, max(1, context.dp(1))).apply {
+                    marginStart = context.dp(6)
+                    marginEnd = context.dp(6)
+                }
+            )
+            addView(
+                bottomRecyclerView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
         }
     }
 
@@ -351,7 +451,6 @@ class HorizontalCandidateComponent :
         if (isTwoRowActive) {
             layoutMinWidth = 0
             layoutFlexGrow = 0f
-            twoRowLayoutManager.invalidateSpanAssignments()
         } else {
             when (fillStyle) {
                 NeverFillWidth -> {
@@ -359,7 +458,7 @@ class HorizontalCandidateComponent :
                     layoutFlexGrow = 0f
                 }
                 AutoFillWidth -> {
-                    layoutMinWidth = singleRowAutoMinWidth(view.width, maxSpanCount)
+                    layoutMinWidth = singleRowAutoMinWidth(bottomRecyclerView.width, maxSpanCount)
                     layoutFlexGrow = if (candidates.size < maxSpanCount) 0f else 1f
                 }
                 AlwaysFillWidth -> {
@@ -372,8 +471,14 @@ class HorizontalCandidateComponent :
         rerankedTop = null
         stretched = false
         adapter.updateCandidates(candidates, total)
-        // mod: a new list starts scrolled to its first candidate
-        view.scrollToPosition(0)
+        if (isTwoRowActive) {
+            syncTwoRowSlices()
+            topRecyclerView.scrollToPosition(0)
+            bottomRecyclerView.scrollToPosition(0)
+        } else {
+            // mod: a new list starts scrolled to its first candidate
+            bottomRecyclerView.scrollToPosition(0)
+        }
         // empty candidates don't trigger `onLayoutCompleted()`
         if (candidates.isEmpty()) {
             refreshExpanded(0)
@@ -406,17 +511,19 @@ class HorizontalCandidateComponent :
             if (currentPreedit != preeditSnapshot) return@launch
             // Anti-flicker SLA: ignore late updates or if user already scrolled horizontally
             if (res.elapsedMs > 65L) return@launch
-            val scrolledRight = when (val lm = view.layoutManager) {
-                is LinearLayoutManager -> lm.findFirstCompletelyVisibleItemPosition() > 0
-                is StaggeredGridLayoutManager -> (lm.findFirstCompletelyVisibleItemPositions(null).filter { it >= 0 }.minOrNull() ?: 0) > 0
-                else -> false
-            }
+            val scrolledRight = bottomLayoutManager.findFirstCompletelyVisibleItemPosition() > 0 ||
+                (isTwoRowActive && topLayoutManager.findFirstCompletelyVisibleItemPosition() > 0)
             if (scrolledRight) return@launch
 
             stretched = false
-            if (isTwoRowActive) twoRowLayoutManager.invalidateSpanAssignments()
             adapter.applyRerankedOrder(res.reorderedCandidates, res.reorderedOrigIndices)
-            view.scrollToPosition(0)
+            if (isTwoRowActive) {
+                syncTwoRowSlices()
+                topRecyclerView.scrollToPosition(0)
+                bottomRecyclerView.scrollToPosition(0)
+            } else {
+                bottomRecyclerView.scrollToPosition(0)
+            }
             preedit.onRerankedFirstCandidate(res.reorderedCandidates[0])
             rerankedTop = RerankedTopSnapshot(
                 preedit = preeditSnapshot,
