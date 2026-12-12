@@ -95,9 +95,21 @@ jobs:
 
       - name: Compute version
         id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           base=$(sed -n 's/.*baseVersionName = "\(.*\)".*/\1/p' build-logic/convention/src/main/kotlin/Versions.kt)
-          echo "name=${base}-mod.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          # base is MAJOR.MINOR.PATCH (e.g. 1.0.0); publish base first, then auto-increment PATCH
+          prefix="${base%.*}"
+          base_patch="${base##*.}"
+          max_patch=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' \
+            | sed -n "s/^v${prefix//./\\.}\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+          if [ -z "$max_patch" ] || [ "$max_patch" -lt "$base_patch" ]; then
+            ver="$base"
+          else
+            ver="${prefix}.$((max_patch + 1))"
+          fi
+          echo "name=${ver}" >> "$GITHUB_OUTPUT"
 
       - name: Build release APKs
         env:
