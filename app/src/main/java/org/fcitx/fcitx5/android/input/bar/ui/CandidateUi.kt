@@ -56,7 +56,7 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
             centerVertically()
             startOfParent(dp(6))
         })
-        add(expandButton, lParams(dp(40)) {
+        add(expandButton, lParams(dp(40), dp(40)) {
             centerVertically()
             endOfParent()
         })
