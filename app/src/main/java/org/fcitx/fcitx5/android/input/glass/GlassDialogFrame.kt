@@ -79,7 +79,7 @@ object GlassDialogFrame {
         val sourceDrawable: Drawable = when {
             hasThemePhoto -> theme.backgroundDrawable(keyBorder = true)
             glassCustomBackdrop != null -> glassCustomBackdrop
-            else -> DynamicBackdropDrawable(theme, seeThrough = false)
+            else -> DynamicBackdropDrawable(theme, seeThrough = false, palette = style.backdropPalette)
         }
 
         val backdrop = GlassBackdrop(theme, style, decorView)

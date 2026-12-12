@@ -66,6 +66,9 @@ object ModFcitxDefaults {
                 profileFile.parentFile?.mkdirs()
                 profileFile.writeText(DEFAULT_RIME_PROFILE, Charsets.UTF_8)
             }
+            org.fcitx.fcitx5.android.data.rime.RimeRadicalLookup.applyDefaultOnce(
+                ctx, File(extDataDir, "data/rime")
+            )
         }
     }
 

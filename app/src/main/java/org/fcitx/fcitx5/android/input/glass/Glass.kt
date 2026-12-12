@@ -107,7 +107,7 @@ object Glass {
         val sourceDrawable: Drawable = when {
             hasThemePhoto -> theme.backgroundDrawable(keyBorder = true)
             glassCustomBackdrop != null -> glassCustomBackdrop
-            else -> DynamicBackdropDrawable(theme, seeThrough = style.seeThrough)
+            else -> DynamicBackdropDrawable(theme, seeThrough = style.seeThrough, palette = style.backdropPalette)
         }
         val backdrop = GlassBackdrop(theme, style, rootView)
         rootView.setTag(R.id.tag_glass_backdrop, backdrop)
@@ -156,7 +156,7 @@ object Glass {
             customDrawable != null -> customDrawable
             hasCustomImage -> theme.backgroundDrawable(keyBorder)
             glassCustomBackdrop != null -> glassCustomBackdrop
-            style.dynamicBackdrop -> DynamicBackdropDrawable(theme, seeThrough = style.seeThrough)
+            style.dynamicBackdrop -> DynamicBackdropDrawable(theme, seeThrough = style.seeThrough, palette = style.backdropPalette)
             else -> theme.backgroundDrawable(keyBorder)
         }
 

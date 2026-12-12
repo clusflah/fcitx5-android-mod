@@ -16,7 +16,9 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
+import org.fcitx.fcitx5.android.data.theme.GlassPrefs.BackdropPalette
 import org.fcitx.fcitx5.android.data.theme.Theme
+import org.fcitx.fcitx5.android.data.theme.ThemeManager
 import org.fcitx.fcitx5.android.data.theme.ThemePresetMod
 import kotlin.math.cos
 import kotlin.math.max
@@ -24,7 +26,8 @@ import kotlin.math.sin
 
 class DynamicBackdropDrawable(
     private val theme: Theme,
-    private val seeThrough: Boolean = false
+    private val seeThrough: Boolean = false,
+    private val palette: BackdropPalette = ThemeManager.glassPrefs.backdropPalette.getValue()
 ) : Drawable() {
 
     private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -42,51 +45,95 @@ class DynamicBackdropDrawable(
     private val isGlassPreset = ThemePresetMod.isGlassPreset(theme)
 
     @ColorInt
-    private val baseColors: IntArray = if (theme.isDark) {
-        if (isGlassPreset) {
-            intArrayOf(0xff0e1320.toInt(), 0xff151d30.toInt(), 0xff101726.toInt())
+    private val baseColors: IntArray = when (palette) {
+        BackdropPalette.Porcelain -> if (theme.isDark) {
+            intArrayOf(0xff111214.toInt(), 0xff1a1c20.toInt(), 0xff131417.toInt())
         } else {
-            val b = theme.backgroundColor or (0xff shl 24)
-            val k = theme.keyboardColor or (0xff shl 24)
-            intArrayOf(
-                ColorUtils.blendARGB(b, 0xff0d1322.toInt(), 0.35f),
-                ColorUtils.blendARGB(k, theme.accentKeyBackgroundColor or (0xff shl 24), 0.14f),
-                b
-            )
+            intArrayOf(0xfff5f3ef.toInt(), 0xffebeae6.toInt(), 0xfff2f0ec.toInt())
         }
-    } else {
-        if (isGlassPreset) {
-            intArrayOf(0xffe4eefb.toInt(), 0xffd8e5f7.toInt(), 0xffe6e2f8.toInt())
+        BackdropPalette.Nordic -> if (theme.isDark) {
+            intArrayOf(0xff0c141c.toInt(), 0xff12202d.toInt(), 0xff0e1922.toInt())
         } else {
-            val b = theme.backgroundColor or (0xff shl 24)
-            val k = theme.keyboardColor or (0xff shl 24)
-            intArrayOf(
-                ColorUtils.blendARGB(b, 0xffe4eefb.toInt(), 0.4f),
-                ColorUtils.blendARGB(k, theme.accentKeyBackgroundColor or (0xff shl 24), 0.12f),
-                b
-            )
+            intArrayOf(0xffedf2f5.toInt(), 0xffe2eaf0.toInt(), 0xffe9f0ee.toInt())
+        }
+        BackdropPalette.Jade -> if (theme.isDark) {
+            intArrayOf(0xff0b1715.toInt(), 0xff112320.toInt(), 0xff0d1c1d.toInt())
+        } else {
+            intArrayOf(0xffeef6f2.toInt(), 0xffe2f0ea.toInt(), 0xffeaf4f6.toInt())
+        }
+        BackdropPalette.Twilight -> if (theme.isDark) {
+            intArrayOf(0xff12101a.toInt(), 0xff1a1628.toInt(), 0xff141220.toInt())
+        } else {
+            intArrayOf(0xfff2eef7.toInt(), 0xffeae6f4.toInt(), 0xfff5eef1.toInt())
+        }
+        BackdropPalette.Aurora -> if (theme.isDark) {
+            if (isGlassPreset) {
+                intArrayOf(0xff0e1320.toInt(), 0xff151d30.toInt(), 0xff101726.toInt())
+            } else {
+                val b = theme.backgroundColor or (0xff shl 24)
+                val k = theme.keyboardColor or (0xff shl 24)
+                intArrayOf(
+                    ColorUtils.blendARGB(b, 0xff0d1322.toInt(), 0.35f),
+                    ColorUtils.blendARGB(k, theme.accentKeyBackgroundColor or (0xff shl 24), 0.14f),
+                    b
+                )
+            }
+        } else {
+            if (isGlassPreset) {
+                intArrayOf(0xffe4eefb.toInt(), 0xffd8e5f7.toInt(), 0xffe6e2f8.toInt())
+            } else {
+                val b = theme.backgroundColor or (0xff shl 24)
+                val k = theme.keyboardColor or (0xff shl 24)
+                intArrayOf(
+                    ColorUtils.blendARGB(b, 0xffe4eefb.toInt(), 0.4f),
+                    ColorUtils.blendARGB(k, theme.accentKeyBackgroundColor or (0xff shl 24), 0.12f),
+                    b
+                )
+            }
         }
     }
 
     @ColorInt
-    private val orbCenterColors: IntArray = if (theme.isDark) {
-        val accent = (theme.accentKeyBackgroundColor and 0x00ffffff) or (0x6e shl 24)
-        val active = (theme.genericActiveBackgroundColor and 0x00ffffff) or (0x66 shl 24)
-        intArrayOf(
-            if (isGlassPreset) 0x751e88e5.toInt() else accent,
-            if (isGlassPreset) 0x702fbf8f.toInt() else active,
-            0x666e48aa.toInt(),
-            0x6015998e.toInt()
-        )
-    } else {
-        val accent = (theme.accentKeyBackgroundColor and 0x00ffffff) or (0x78 shl 24)
-        val active = (theme.genericActiveBackgroundColor and 0x00ffffff) or (0x68 shl 24)
-        intArrayOf(
-            if (isGlassPreset) 0x9478d5ff.toInt() else accent,
-            if (isGlassPreset) 0x8242dfb0.toInt() else active,
-            0x7aa99bff.toInt(),
-            0x72ffc2e2.toInt()
-        )
+    private val orbCenterColors: IntArray = when (palette) {
+        BackdropPalette.Porcelain -> if (theme.isDark) {
+            intArrayOf(0x56a8b2be.toInt(), 0x4cb89b7a.toInt(), 0x48606d7d.toInt(), 0x448d857b.toInt())
+        } else {
+            intArrayOf(0x70e6d5bc.toInt(), 0x66cfd6de.toInt(), 0x60dfd8ce.toInt(), 0x58dde6ee.toInt())
+        }
+        BackdropPalette.Nordic -> if (theme.isDark) {
+            intArrayOf(0x642e6f7e.toInt(), 0x5e4a7394.toInt(), 0x528aa8bd.toInt(), 0x561f4e5f.toInt())
+        } else {
+            intArrayOf(0x7a96b9d0.toInt(), 0x6ea6c4bc.toInt(), 0x68b8cde0.toInt(), 0x60c8d2d9.toInt())
+        }
+        BackdropPalette.Jade -> if (theme.isDark) {
+            intArrayOf(0x68248f73.toInt(), 0x601c7b88.toInt(), 0x5646a88a.toInt(), 0x541b5e68.toInt())
+        } else {
+            intArrayOf(0x7c74cfb0.toInt(), 0x7069c4d6.toInt(), 0x68a8dfc5.toInt(), 0x64d6e8e0.toInt())
+        }
+        BackdropPalette.Twilight -> if (theme.isDark) {
+            intArrayOf(0x686e54a8.toInt(), 0x60385e9c.toInt(), 0x5cb87d68.toInt(), 0x544a428a.toInt())
+        } else {
+            intArrayOf(0x76b8a6e2.toInt(), 0x6ce5c1b8.toInt(), 0x68a2bde2.toInt(), 0x62d9b6d0.toInt())
+        }
+        BackdropPalette.Aurora -> if (theme.isDark) {
+            val accent = (theme.accentKeyBackgroundColor and 0x00ffffff) or (0x6e shl 24)
+            val active = (theme.genericActiveBackgroundColor and 0x00ffffff) or (0x66 shl 24)
+            intArrayOf(
+                if (isGlassPreset) 0x751e88e5.toInt() else accent,
+                if (isGlassPreset) 0x702fbf8f.toInt() else active,
+                0x666e48aa.toInt(),
+                0x6015998e.toInt()
+            )
+        } else {
+            val accent = (theme.accentKeyBackgroundColor and 0x00ffffff) or (0x78 shl 24)
+            val active = (theme.genericActiveBackgroundColor and 0x00ffffff) or (0x68 shl 24)
+            intArrayOf(
+                if (isGlassPreset) 0x9478d5ff.toInt() else accent,
+                if (isGlassPreset) 0x8242dfb0.toInt() else active,
+                0x7aa99bff.toInt(),
+                0x72ffc2e2.toInt()
+            )
+        }
     }
 
     private val orbAnchors = arrayOf(
