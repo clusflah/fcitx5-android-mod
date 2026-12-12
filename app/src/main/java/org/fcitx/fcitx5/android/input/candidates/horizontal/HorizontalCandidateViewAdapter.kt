@@ -9,7 +9,6 @@ import android.annotation.SuppressLint
 import android.view.ViewGroup
 import androidx.annotation.CallSuper
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.flexbox.FlexboxLayoutManager
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.candidates.CandidateItemUi
@@ -33,6 +32,8 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
 
     var total = -1
         private set
+
+    var textSizeSp: Float = 16f
 
     @SuppressLint("NotifyDataSetChanged")
     fun updateCandidates(data: Array<CandidateWord>, total: Int) {
@@ -68,17 +69,18 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
 
     @CallSuper
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CandidateViewHolder {
-        val ui = CandidateItemUi(parent.context, theme)
+        val ui = CandidateItemUi(parent.context, theme, textSizeSp)
         ui.root.apply {
-            minimumWidth = dp(40)
-            setPaddingDp(10, 0, 10, 0)
-            layoutParams = FlexboxLayoutManager.LayoutParams(wrapContent, matchParent)
+            minimumWidth = dp(28)
+            setPaddingDp(7, 0, 7, 0)
+            layoutParams = RecyclerView.LayoutParams(wrapContent, matchParent)
         }
         return CandidateViewHolder(ui)
     }
 
     @CallSuper
     override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
+        holder.ui.setTextSize(textSizeSp)
         holder.update(origIndices.getOrElse(position) { position }, candidates[position])
     }
 

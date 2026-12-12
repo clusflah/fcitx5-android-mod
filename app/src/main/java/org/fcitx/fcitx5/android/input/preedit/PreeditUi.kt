@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.preedit
 
 import android.content.Context
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.RectShape
@@ -61,15 +62,37 @@ open class PreeditUi(
 
     private val typoPillView = TextView(ctx).apply {
         textSize = 13f
-        setTextColor(theme.accentKeyTextColor)
+        gravity = Gravity.CENTER
+        minHeight = ctx.dp(26)
+        setTextColor(theme.genericActiveForegroundColor)
         background = GradientDrawable().apply {
-            setColor(theme.accentKeyBackgroundColor)
-            cornerRadius = ctx.dp(10f)
+            setColor(theme.genericActiveBackgroundColor)
+            cornerRadius = ctx.dp(12f)
         }
-        setPadding(ctx.dp(8), ctx.dp(2), ctx.dp(8), ctx.dp(2))
+        setPadding(ctx.dp(10), ctx.dp(3), ctx.dp(10), ctx.dp(3))
         visibility = View.GONE
         isClickable = true
         isFocusable = false
+    }
+
+    private val typoPillLocation = intArrayOf(0, 0)
+
+    /** Window-relative bounds of the visible typo pill so IME insets can include it as touchable. */
+    fun typoPillBounds(out: Rect): Rect? {
+        if (root.visibility != View.VISIBLE ||
+            typoPillView.visibility != View.VISIBLE ||
+            !typoPillView.isLaidOut ||
+            typoPillView.width <= 0 ||
+            typoPillView.height <= 0
+        ) return null
+        typoPillView.getLocationInWindow(typoPillLocation)
+        out.set(
+            typoPillLocation[0],
+            typoPillLocation[1],
+            typoPillLocation[0] + typoPillView.width,
+            typoPillLocation[1] + typoPillView.height
+        )
+        return out
     }
 
     var visible = false
@@ -96,6 +119,8 @@ open class PreeditUi(
             typoPillView.setOnClickListener { onClick() }
             typoPillView.visibility = View.VISIBLE
         }
+        root.requestLayout()
+        root.invalidate()
     }
 
     private fun updateTextView(view: TextView, str: CharSequence, visible: Boolean) {

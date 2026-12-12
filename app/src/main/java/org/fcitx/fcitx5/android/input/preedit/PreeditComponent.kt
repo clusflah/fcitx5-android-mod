@@ -25,6 +25,7 @@ import org.fcitx.fcitx5.android.data.ai.PinyinTypoEngine
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
 import org.fcitx.fcitx5.android.input.dependency.context
 import org.fcitx.fcitx5.android.input.dependency.fcitx
@@ -36,6 +37,7 @@ import org.mechdancer.dependency.Dependent
 import org.mechdancer.dependency.UniqueComponent
 import org.mechdancer.dependency.manager.ManagedHandler
 import org.mechdancer.dependency.manager.managedHandler
+import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
 import splitties.views.backgroundColor
 import splitties.views.horizontalPadding
@@ -47,6 +49,7 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     private val theme by manager.theme()
     private val fcitx by manager.fcitx()
     private val service by manager.inputMethodService()
+    private val bar: KawaiiBarComponent by manager.must()
     private val prefs = AppPrefs.getInstance()
 
     val ui by lazy {
@@ -79,6 +82,30 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     private var fieldBlocked = false
     private var typoJob: Job? = null
     private var undoPair: Pair<String, String>? = null
+    private var pendingReplacementTarget: String? = null
+    private var pendingReplacementTimeout: Job? = null
+
+    private fun updateTypoPill(label: String?, onClick: (() -> Unit)?) {
+        ui.updateTypoPill(label, onClick)
+        bar.updateTypoPill(label, onClick)
+    }
+
+    private fun beginPendingReplacement(target: String) {
+        pendingReplacementTarget = target
+        pendingReplacementTimeout?.cancel()
+        pendingReplacementTimeout = service.lifecycleScope.launch {
+            delay(600)
+            if (pendingReplacementTarget == target) {
+                pendingReplacementTarget = null
+            }
+        }
+    }
+
+    private fun clearPendingReplacement() {
+        pendingReplacementTarget = null
+        pendingReplacementTimeout?.cancel()
+        pendingReplacementTimeout = null
+    }
 
     override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
         val klass = info.inputType and InputType.TYPE_MASK_CLASS
@@ -95,8 +122,9 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
                     variation == InputType.TYPE_TEXT_VARIATION_URI
                 ))
         typoJob?.cancel()
+        clearPendingReplacement()
         undoPair = null
-        ui.updateTypoPill(null, null)
+        updateTypoPill(null, null)
         PinyinTypoEngine.resetSession()
     }
 
@@ -104,8 +132,9 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         isChineseIme = ime.languageCode.startsWith("zh")
         if (!isChineseIme) {
             typoJob?.cancel()
+            clearPendingReplacement()
             undoPair = null
-            ui.updateTypoPill(null, null)
+            updateTypoPill(null, null)
         }
     }
 
@@ -138,14 +167,25 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         typoJob?.cancel()
         val rawPreedit = data.preedit.toString()
         val cursor = data.preedit.cursor
+        val tail = PinyinTypoEngine.extractAsciiTail(rawPreedit)
+
+        val pending = pendingReplacementTarget
+        if (pending != null) {
+            if (tail == pending) {
+                clearPendingReplacement()
+            } else {
+                // Intermediate backspace / re-typing while applying correction or undo
+                return
+            }
+        }
+
         if (cursor in 0 until rawPreedit.length) {
-            ui.updateTypoPill(null, null)
+            updateTypoPill(null, null)
             return
         }
-        val tail = PinyinTypoEngine.extractAsciiTail(rawPreedit)
         if (rawPreedit.isEmpty() || tail.isEmpty()) {
             undoPair = null
-            ui.updateTypoPill(null, null)
+            updateTypoPill(null, null)
             if (rawPreedit.isEmpty()) PinyinTypoEngine.resetSession()
             return
         }
@@ -154,22 +194,24 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
         if (currentUndo != null) {
             val (corrected, original) = currentUndo
             if (tail.startsWith(corrected)) {
-                ui.updateTypoPill("撤销: $original") {
+                updateTypoPill("撤销: $original") {
                     PinyinTypoEngine.suppressAutoCorrectForSession()
                     undoPair = null
-                    ui.updateTypoPill(null, null)
+                    updateTypoPill(null, null)
                     val curTail = PinyinTypoEngine.extractAsciiTail(lastPanel.preedit.toString())
                     if (curTail.startsWith(corrected)) {
                         val restored = original + curTail.removePrefix(corrected)
+                        beginPendingReplacement(restored)
                         replacePreeditTail(curTail, restored)
                     }
                 }
+                if (tail == corrected) return
             } else {
                 undoPair = null
-                ui.updateTypoPill(null, null)
+                updateTypoPill(null, null)
             }
         } else {
-            ui.updateTypoPill(null, null)
+            updateTypoPill(null, null)
         }
 
         val kb = prefs.keyboard
@@ -200,13 +242,16 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
             when (decision) {
                 is PinyinTypoEngine.TypoDecision.AutoCorrect -> {
                     undoPair = decision.corrected to decision.original
+                    beginPendingReplacement(decision.corrected)
+                    updateTypoPill(null, null)
                     replacePreeditTail(decision.original, decision.corrected)
                 }
                 is PinyinTypoEngine.TypoDecision.Suggest -> {
                     if (undoPair == null) {
-                        ui.updateTypoPill("→ ${decision.corrected}") {
+                        updateTypoPill("→ ${decision.corrected}") {
                             undoPair = decision.corrected to decision.original
-                            ui.updateTypoPill(null, null)
+                            beginPendingReplacement(decision.corrected)
+                            updateTypoPill(null, null)
                             replacePreeditTail(decision.original, decision.corrected)
                         }
                     }
@@ -218,7 +263,14 @@ class PreeditComponent : UniqueComponent<PreeditComponent>(), Dependent, InputBr
     private fun replacePreeditTail(expectedTail: String, replacement: String) {
         service.postFcitxJob {
             val actualTail = PinyinTypoEngine.extractAsciiTail(inputPanelCached.preedit.toString())
-            if (actualTail != expectedTail) return@postFcitxJob
+            if (actualTail != expectedTail) {
+                service.lifecycleScope.launch {
+                    clearPendingReplacement()
+                    undoPair = null
+                    updateTypoPill(null, null)
+                }
+                return@postFcitxJob
+            }
             repeat(expectedTail.length) {
                 sendKey(KeySym(FcitxKeyMapping.FcitxKey_BackSpace), KeyStates.Virtual)
             }
