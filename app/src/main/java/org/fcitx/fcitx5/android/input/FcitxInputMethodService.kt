@@ -617,8 +617,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     private var inputViewLocation = intArrayOf(0, 0)
 
     private val floatingBounds = Rect()
+    private val typoPillBounds = Rect()
 
     override fun onComputeInsets(outInsets: Insets) {
+        val pill = inputView?.takeIf { inputDeviceMgr.isVirtualKeyboard }
+            ?.typoPillBounds(typoPillBounds)
         // mod: a floating keyboard leaves the app its whole window and only takes touches on itself
         val floating = inputView?.takeIf { inputDeviceMgr.isVirtualKeyboard }
             ?.floatingKeyboardBounds(floatingBounds)
@@ -630,6 +633,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 visibleTopInsets = h
                 touchableInsets = Insets.TOUCHABLE_INSETS_REGION
                 touchableRegion.set(floating)
+                if (pill != null) touchableRegion.union(pill)
             }
             return
         }
@@ -638,7 +642,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             outInsets.apply {
                 contentTopInsets = inputViewLocation[1]
                 visibleTopInsets = inputViewLocation[1]
-                touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+                if (pill != null) {
+                    touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+                    touchableRegion.set(0, inputViewLocation[1], decorView.width, decorView.height)
+                    touchableRegion.union(pill)
+                } else {
+                    touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+                }
             }
         } else {
             val n = decorView.findViewById<View>(android.R.id.navigationBarBackground)?.height ?: 0

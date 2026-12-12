@@ -8,6 +8,7 @@ package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import org.fcitx.fcitx5.android.core.CandidateWord
 import org.fcitx.fcitx5.android.daemon.FcitxConnection
 import org.fcitx.fcitx5.android.daemon.launchOnReady
@@ -27,8 +28,12 @@ class CandidateScrollLoader(
         val have = adapter.candidates
         if (have.isEmpty() || have === exhausted) return
         if (adapter.total >= 0 && have.size >= adapter.total) return
-        val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return
-        if (layoutManager.findLastVisibleItemPosition() < have.size - PRELOAD) return
+        val lastVisible = when (val lm = recyclerView.layoutManager) {
+            is LinearLayoutManager -> lm.findLastVisibleItemPosition()
+            is StaggeredGridLayoutManager -> lm.findLastVisibleItemPositions(null).maxOrNull() ?: -1
+            else -> return
+        }
+        if (lastVisible < have.size - PRELOAD) return
         loading = true
         fcitx.launchOnReady { api ->
             val more = runCatching { api.getCandidates(have.size, PAGE) }.getOrNull() ?: emptyArray()
@@ -43,7 +48,7 @@ class CandidateScrollLoader(
     }
 
     companion object {
-        private const val PAGE = 16
-        private const val PRELOAD = 8
+        private const val PAGE = 24
+        private const val PRELOAD = 12
     }
 }

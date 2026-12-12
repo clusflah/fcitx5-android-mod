@@ -29,7 +29,7 @@ import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -171,13 +171,39 @@ class AiAssistActivity : AppCompatActivity() {
             root.addView(top)
         }
 
-        // prompts: one row that scrolls sideways (the card style keeps it low, see AiDialogStyle.chip)
-        promptBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false; addView(promptBar)
-        })
+        // prompts: 2-column grid that wraps up to ~4 rows, then scrolls vertically inside
+        promptBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val maxPromptHeight = dp(172)
+        val promptScroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val mode = MeasureSpec.getMode(heightMeasureSpec)
+                val size = MeasureSpec.getSize(heightMeasureSpec)
+                val capped = if (mode == MeasureSpec.UNSPECIFIED) maxPromptHeight else minOf(size, maxPromptHeight)
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(capped, MeasureSpec.AT_MOST))
+            }
 
-        if (translateMode) promptBar.visibility = View.GONE
+            override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (canScrollVertically(1) || canScrollVertically(-1)) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                return super.onInterceptTouchEvent(ev)
+            }
+
+            override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (canScrollVertically(1) || canScrollVertically(-1)) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                return super.onTouchEvent(ev)
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            visibility = if (translateMode) View.GONE else View.VISIBLE
+            addView(promptBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        root.addView(promptScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         directionLabel = TextView(this).apply {
             textSize = 13f; setPadding(0, dp(6), 0, 0)
             text = AiTranslate.directionLabel(context, "")
@@ -418,11 +444,13 @@ class AiAssistActivity : AppCompatActivity() {
     }
 
     /** mod: card style look for the prompt / format chips, see AiDialogStyle.chip */
-    private fun styleChips(bar: ViewGroup) {
+    private fun styleChips(bar: ViewGroup, big: Boolean = bar === promptBar) {
         if (!AiDialogStyle.enabled) return
-        val big = bar === promptBar
         for (i in 0 until bar.childCount) {
-            (bar.getChildAt(i) as? Button)?.let { AiDialogStyle.chip(it, it.tag == CHIP_SELECTED, big) }
+            when (val child = bar.getChildAt(i)) {
+                is Button -> AiDialogStyle.chip(child, child.tag == CHIP_SELECTED, big)
+                is ViewGroup -> styleChips(child, big)
+            }
         }
     }
 
@@ -500,16 +528,41 @@ class AiAssistActivity : AppCompatActivity() {
 
     private fun renderPrompts() {
         promptBar.removeAllViews()
+        val items = mutableListOf<Button>()
         prompts.forEach { p ->
-            promptBar.addView(smallButton(p.name) {
+            items.add(smallButton(p.name) {
                 promptId = p.id; AiConfig.setLastPrompt(this, p.id); renderPrompts()
             }.apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 alpha = if (p.id == promptId) 1f else 0.5f
                 tag = if (p.id == promptId) CHIP_SELECTED else null
                 setOnLongClickListener { promptMenu(p); true }
             })
         }
-        promptBar.addView(smallButton("＋") { editPrompt(null) })
+        items.add(smallButton("＋ 新建") { editPrompt(null) }.apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val styled = AiDialogStyle.enabled
+        items.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            pair.forEach { btn ->
+                row.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            if (pair.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply {
+                    if (styled) setMargins(dp(3), dp(3), dp(3), dp(3))
+                })
+            }
+            promptBar.addView(
+                row,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+        }
         styleChips(promptBar)
     }
 
@@ -744,7 +797,7 @@ class AiAssistActivity : AppCompatActivity() {
     private fun promptMenu(p: AiPrompt) {
         AlertDialog.Builder(this).setTitle(p.name)
             .setAdapter(
-                AiDialogStyle.textAdapter(this, android.R.layout.simple_list_item_1, mutableListOf("编辑", "左移", "右移", "删除"))
+                AiDialogStyle.textAdapter(this, android.R.layout.simple_list_item_1, mutableListOf("编辑", "前移", "后移", "删除"))
             ) { _, which ->
                 val i = prompts.indexOf(p)
                 when (which) {

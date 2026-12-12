@@ -23,15 +23,28 @@ import splitties.views.dsl.core.view
 import splitties.views.dsl.core.wrapContent
 import splitties.views.gravityCenter
 
-class CandidateItemUi(override val ctx: Context, val theme: Theme) : Ui {
+class CandidateItemUi(
+    override val ctx: Context,
+    val theme: Theme,
+    textSizeSp: Float = 20f
+) : Ui {
+
+    private var currentTextSizeSp = textSizeSp
 
     private val text = view(::AutoScaleTextView) {
         scaleMode = AutoScaleTextView.Mode.Proportional
-        textSize = 20f // sp
+        textSize = textSizeSp // sp
         isSingleLine = true
         gravity = gravityCenter
         setTextColor(theme.candidateTextColor)
         org.fcitx.fcitx5.android.input.glass.Glass.applyKeyTextShadow(this, theme)
+    }
+
+    fun setTextSize(sp: Float) {
+        if (currentTextSizeSp != sp) {
+            currentTextSizeSp = sp
+            text.textSize = sp
+        }
     }
 
     override val root = view(::CustomGestureView) {
@@ -44,7 +57,7 @@ class CandidateItemUi(override val ctx: Context, val theme: Theme) : Ui {
                             cornerRadius = dp(8f)
                             setColor(theme.keyPressHighlightColor)
                         },
-                        dp(3), dp(4), dp(3), dp(4)
+                        dp(3), dp(2), dp(3), dp(2)
                     )
                 )
             }

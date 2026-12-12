@@ -377,6 +377,20 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val floatingKeyboardHeight =
             ManagedPreference.PInt(sharedPreferences, "floating_keyboard_height", -1).apply { register() }
 
+        val candidateFontSize = int(
+            R.string.candidate_font_size,
+            "candidate_font_size",
+            16,
+            12,
+            24,
+            "sp"
+        )
+        val twoRowCandidates = switch(
+            R.string.two_row_candidates,
+            "two_row_candidates",
+            true,
+            R.string.two_row_candidates_summary
+        )
         val horizontalCandidateStyle = enumList(
             R.string.horizontal_candidate_style,
             "horizontal_candidate_style",

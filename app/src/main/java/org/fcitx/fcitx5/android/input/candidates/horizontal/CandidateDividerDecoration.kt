@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import splitties.dimensions.dp
 
 class CandidateDividerDecoration(private val drawable: Drawable) : RecyclerView.ItemDecoration() {
@@ -22,12 +23,19 @@ class CandidateDividerDecoration(private val drawable: Drawable) : RecyclerView.
     }
 
     override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-        val vInset = parent.dp(8)
+        val isTwoRow = parent.layoutManager is StaggeredGridLayoutManager
+        val vInset = parent.dp(if (isTwoRow) 5 else 8)
         for (i in 0 until parent.childCount) {
             val view = parent.getChildAt(i)
             val left = if (ltr(parent)) view.right + view.translationX.toInt()
             else view.left + view.translationX.toInt() - drawable.intrinsicWidth
             drawable.setBounds(left, view.top + vInset, left + drawable.intrinsicWidth, view.bottom - vInset)
+            drawable.draw(c)
+        }
+        if (isTwoRow && parent.childCount > 1 && parent.height > 0) {
+            val hInset = parent.dp(6)
+            val midY = parent.height / 2
+            drawable.setBounds(hInset, midY, parent.width - hInset, midY + drawable.intrinsicHeight)
             drawable.draw(c)
         }
     }

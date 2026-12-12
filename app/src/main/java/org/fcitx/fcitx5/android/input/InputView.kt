@@ -162,6 +162,8 @@ class InputView(
         keyboardPrefs.floatingKeyboardPortrait,
         keyboardPrefs.floatingKeyboardLandscape,
         keyboardPrefs.floatingKeyboardOpacity,
+        keyboardPrefs.twoRowCandidates,
+        keyboardPrefs.candidateFontSize,
     )
 
     // mod: portrait & landscape floating keyboard, see FloatingKeyboard
@@ -201,6 +203,9 @@ class InputView(
         )
         return out
     }
+
+    /** bounds of the preedit typo-correction pill above the keyboard, when visible */
+    fun typoPillBounds(out: Rect): Rect? = preedit.ui.typoPillBounds(out)
 
     private val floatingLocation = intArrayOf(0, 0)
 
@@ -304,7 +309,7 @@ class InputView(
                 topOfParent()
                 centerHorizontally()
             })
-            add(kawaiiBar.view, lParams(matchParent, dp(KawaiiBarComponent.HEIGHT)) {
+            add(kawaiiBar.view, lParams(matchParent, dp(KawaiiBarComponent.currentBarHeightDp())) {
                 below(translatePanel.view)
                 centerHorizontally()
             })
@@ -377,6 +382,10 @@ class InputView(
     }
 
     private fun updateKeyboardSize() {
+        kawaiiBar.view.updateLayoutParams {
+            height = dp(KawaiiBarComponent.currentBarHeightDp())
+        }
+        horizontalCandidate.refreshLayoutStyle()
         if (floating.enabled) {
             updateFloatingKeyboard()
             return

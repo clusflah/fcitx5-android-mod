@@ -63,7 +63,8 @@ class FloatingKeyboard(
 
     private val minWidth = context.dp(210)
     private val minKeysHeight = context.dp(84)
-    val otherHeight = context.dp(KawaiiBarComponent.HEIGHT) + handleHeight
+    val otherHeight: Int
+        get() = context.dp(KawaiiBarComponent.currentBarHeightDp()) + handleHeight
     private val topSafeMargin = context.dp(36)
 
     val totalHeight: Int
@@ -360,7 +361,7 @@ class FloatingKeyboard(
             val minW = min(context.dp(220), screenW)
             val width = (prefs.floatingKeyboardPortraitWidth.getValue().takeIf { it > 0 }
                 ?: defaultPortraitWidth(context, screenW)).coerceIn(minW, screenW)
-            val otherH = context.dp(KawaiiBarComponent.HEIGHT) + context.dp(24)
+            val otherH = context.dp(KawaiiBarComponent.currentBarHeightDp()) + context.dp(24)
             val topSafe = context.dp(36)
             val minKeysH = context.dp(110)
             val maxKeysH = max(minKeysH, min((screenH * 0.8f).roundToInt(), screenH - topSafe) - otherH)

@@ -318,9 +318,12 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         val prompts = AiConfig.prompts(context)
         if (prompts.isEmpty()) { context.toast("还没有提示词，请在大模型设置里添加"); return }
         val last = AiConfig.lastPrompt(context)
-        // mod: the same keyboard-colored card as the translate target menu
+        // mod: the same keyboard-colored card as the translate target menu, in 2 columns when there are multiple prompts
+        val cols = if (prompts.size > 1) 2 else 1
         org.fcitx.fcitx5.android.input.bar.ui.CardPopupMenu.show(
-            anchor, theme, prompts.map { it.name }, prompts.indexOfFirst { it.id == last }
+            anchor, theme, prompts.map { it.name }, prompts.indexOfFirst { it.id == last },
+            width = anchor.dp(if (cols > 1) 320 else 200),
+            columns = cols
         ) { i ->
             val prompt = prompts[i]
             AiConfig.setLastPrompt(context, prompt.id)
@@ -860,6 +863,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
     }
 
+    fun updateTypoPill(label: String?, onClick: (() -> Unit)?) {
+        candidateUi.updateTypoPill(label, onClick)
+    }
+
     private val titleUi by lazy {
         TitleUi(context, theme)
     }
@@ -1129,6 +1136,10 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     companion object {
         const val HEIGHT = 40
+        const val TWO_ROW_HEIGHT = 60
+
+        fun currentBarHeightDp(): Int =
+            if (AppPrefs.getInstance().keyboard.twoRowCandidates.getValue()) TWO_ROW_HEIGHT else HEIGHT
 
         /** child of [view] after the three KawaiiBarStateMachine states */
         private const val T9_SYMBOL_INDEX = 3

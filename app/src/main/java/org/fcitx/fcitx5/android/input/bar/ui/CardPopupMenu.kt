@@ -40,10 +40,46 @@ object CardPopupMenu {
         selected: Int,
         width: Int = anchor.dp(200),
         header: String? = null,
+        columns: Int = 1,
         onPick: (Int) -> Unit
     ): PopupWindow {
         val ctx = anchor.context
+        val colCount = columns.coerceAtLeast(1)
+        val effectiveWidth = minOf(width, ctx.resources.displayMetrics.widthPixels - ctx.dp(16))
         lateinit var window: PopupWindow
+        fun createItem(i: Int, label: String): TextView {
+            val isSelected = i == selected
+            val multiCol = colCount > 1
+            val hPad = ctx.dp(if (multiCol) 12 else 18)
+            val insetH = ctx.dp(if (multiCol) 3 else 6)
+            return TextView(ctx).apply {
+                text = if (isSelected) "$label  ✓" else label
+                textSize = if (multiCol) 14f else 15f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                if (isSelected) typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (isSelected) ThemePresetMod.JADE else theme.popupTextColor)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(hPad, 0, hPad, 0)
+                Glass.applyKeyTextShadow(this, theme)
+                background = StateListDrawable().apply {
+                    addState(
+                        intArrayOf(android.R.attr.state_pressed),
+                        InsetDrawable(
+                            GradientDrawable().apply {
+                                cornerRadius = ctx.dp(10f)
+                                setColor(theme.keyPressHighlightColor)
+                            },
+                            insetH, ctx.dp(2), insetH, ctx.dp(2)
+                        )
+                    )
+                }
+                setOnClickListener {
+                    window.dismiss()
+                    onPick(i)
+                }
+            }
+        }
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, ctx.dp(6), 0, ctx.dp(6))
@@ -65,35 +101,30 @@ object CardPopupMenu {
                     setMargins(ctx.dp(12), ctx.dp(2), ctx.dp(12), ctx.dp(2))
                 })
             }
-            labels.forEachIndexed { i, label ->
-                val isSelected = i == selected
-                addView(TextView(ctx).apply {
-                    text = if (isSelected) "$label  ✓" else label
-                    textSize = 15f
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    if (isSelected) typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(if (isSelected) ThemePresetMod.JADE else theme.popupTextColor)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(ctx.dp(18), 0, ctx.dp(18), 0)
-                    Glass.applyKeyTextShadow(this, theme)
-                    background = StateListDrawable().apply {
-                        addState(
-                            intArrayOf(android.R.attr.state_pressed),
-                            InsetDrawable(
-                                GradientDrawable().apply {
-                                    cornerRadius = ctx.dp(10f)
-                                    setColor(theme.keyPressHighlightColor)
-                                },
-                                ctx.dp(6), ctx.dp(2), ctx.dp(6), ctx.dp(2)
-                            )
-                        )
+            if (colCount == 1) {
+                labels.forEachIndexed { i, label ->
+                    addView(
+                        createItem(i, label),
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(44))
+                    )
+                }
+            } else {
+                for (rowStart in labels.indices step colCount) {
+                    val row = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        setPadding(ctx.dp(4), 0, ctx.dp(4), 0)
                     }
-                    setOnClickListener {
-                        window.dismiss()
-                        onPick(i)
+                    for (c in 0 until colCount) {
+                        val idx = rowStart + c
+                        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                        if (idx < labels.size) {
+                            row.addView(createItem(idx, labels[idx]), lp)
+                        } else {
+                            row.addView(View(ctx), lp)
+                        }
                     }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(44)))
+                    addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(44)))
+                }
             }
         }
         val content = ScrollView(ctx).apply {
@@ -110,13 +141,13 @@ object CardPopupMenu {
             addView(list)
         }
         list.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(effectiveWidth, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.UNSPECIFIED
         )
         val height = minOf(list.measuredHeight, ctx.dp(320))
         // not focusable: a focusable window would take the focus from the app's text field, and the
         // keyboard closes with it; a tap outside still dismisses it
-        window = PopupWindow(content, width, height, false).apply {
+        window = PopupWindow(content, effectiveWidth, height, false).apply {
             elevation = ctx.dp(8f)
             isOutsideTouchable = true
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -124,7 +155,8 @@ object CardPopupMenu {
         window.showAsDropDown(anchor, 0, -(anchor.height + height + ctx.dp(4)))
         Glass.animatePopupIn(content, theme)
         // keep the item in use in view
-        val targetIdx = if (!header.isNullOrBlank() && selected >= 0) selected + 2 else selected
+        val selectedRow = if (selected >= 0) selected / colCount else -1
+        val targetIdx = if (!header.isNullOrBlank() && selectedRow >= 0) selectedRow + 2 else selectedRow
         if (targetIdx > 0 && targetIdx < list.childCount) {
             content.post { content.scrollTo(0, list.getChildAt(targetIdx).top - ctx.dp(6)) }
         }

@@ -25,4 +25,7 @@
     <string name="preedit_pinyin_tone_summary">Mark tones on the pinyin bar above candidates based on the first candidate (e.g. nǐ\'hǎo)</string>
     <string name="preedit_pinyin_tone_commit_on_enter">Commit toned pinyin on Enter</string>
     <string name="preedit_pinyin_tone_commit_on_enter_summary">Pressing Enter while typing pinyin commits it with tone marks (e.g. nǐ hǎo); English and unmarked text stay unchanged</string>
+    <string name="candidate_font_size">Candidate font size</string>
+    <string name="two_row_candidates">Two-row candidate bar</string>
+    <string name="two_row_candidates_summary">Show candidates in two compact horizontally scrollable rows</string>
 </resources>

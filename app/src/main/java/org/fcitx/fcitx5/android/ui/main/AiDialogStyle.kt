@@ -273,11 +273,11 @@ object AiDialogStyle {
     fun chip(b: Button, selected: Boolean, big: Boolean = false) {
         button(b)
         if (big) {
-            // one low row: a little bigger than the other buttons, but not taller
-            b.textSize = 15f
+            // compact 2-column prompt grid chips: readable text with comfortable horizontal room
+            b.textSize = 14f
             b.minHeight = b.dp(34)
             b.minimumHeight = b.dp(34)
-            b.setPadding(b.dp(16), 0, b.dp(16), 0)
+            b.setPadding(b.dp(12), 0, b.dp(12), 0)
             (b.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
                 it.setMargins(b.dp(3), b.dp(3), b.dp(3), b.dp(3))
                 b.layoutParams = it
