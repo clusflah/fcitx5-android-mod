@@ -74,10 +74,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=$(sed -n 's/.*baseVersionName = "\(.*\)".*/\1/p' build-logic/convention/src/main/kotlin/Versions.kt)
-          # same number as the latest normal release, whose code this build is based on
-          n=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName -q '.[].tagName' \
-            | sed -n "s/^v${base//./\\.}-mod\.\([0-9]*\)$/\1/p" | sort -n | tail -1)
-          echo "name=${base}-mod.${n:-0}" >> "$GITHUB_OUTPUT"
+          prefix="${base%.*}"
+          # same version as the latest normal release of this series
+          max_patch=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' \
+            | sed -n "s/^v${prefix//./\\.}\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+          if [ -z "$max_patch" ]; then
+            ver="$base"
+          else
+            ver="${prefix}.${max_patch}"
+          fi
+          echo "name=${ver}" >> "$GITHUB_OUTPUT"
 
       - name: Build all-in-one APK
         env:

@@ -194,6 +194,8 @@ class HorizontalCandidateComponent :
                     width = RecyclerView.LayoutParams.WRAP_CONTENT
                     height = RecyclerView.LayoutParams.MATCH_PARENT
                 }
+                // mod: two-row bar is flipped vertically (see applyRowFlip); flip items back upright
+                holder.itemView.scaleY = if (isTwoRowActive) -1f else 1f
                 holder.itemView.setOnClickListener {
                     fcitx.launchOnReady { it.select(holder.idx) }
                 }
@@ -272,6 +274,17 @@ class HorizontalCandidateComponent :
     private val activeLayoutManager: RecyclerView.LayoutManager
         get() = if (isTwoRowActive) twoRowLayoutManager else singleRowLayoutManager
 
+    /**
+     * mod: StaggeredGridLayoutManager always fills the top row first. Flipping the bar vertically
+     * (and each item back, in onBindViewHolder) puts the first / most frequent candidates on the
+     * bottom row, nearer the keys. Touches and popup anchors follow the view transforms.
+     */
+    private fun applyRowFlip() {
+        val flip = if (isTwoRowActive) -1f else 1f
+        view.scaleY = flip
+        for (i in 0 until view.childCount) view.getChildAt(i).scaleY = flip
+    }
+
     @Suppress("NotifyDataSetChanged")
     fun refreshLayoutStyle() {
         val wantTwoRow = twoRowCandidatesPref
@@ -282,6 +295,7 @@ class HorizontalCandidateComponent :
         if (modeChanged) {
             isTwoRowActive = wantTwoRow
             view.layoutManager = activeLayoutManager
+            applyRowFlip()
             if (isTwoRowActive) {
                 layoutMinWidth = 0
                 layoutFlexGrow = 0f
@@ -325,6 +339,7 @@ class HorizontalCandidateComponent :
             addItemDecoration(CandidateDividerDecoration(dividerDrawable))
             addOnScrollListener(CandidateScrollLoader(fcitx, this@HorizontalCandidateComponent.adapter))
             org.fcitx.fcitx5.android.input.glass.Glass.attachScrollInvalidator(this, theme)
+            scaleY = if (isTwoRowActive) -1f else 1f
         }
     }
 
