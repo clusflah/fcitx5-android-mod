@@ -283,7 +283,7 @@ class RimeGrammarFragment : PreferenceFragmentCompat() {
         importPref.isEnabled = !running
         deletePref.isVisible = installed.isNotEmpty() && !running
         unifyPref.summary = if (RimeSimplified.enabled(ctx))
-            "✅ 已开启：简体模式下繁体字（如“書”）转成简体，繁体模式下全部是繁体。点击关闭"
+            "✅ 已开启（默认）：简体模式下繁体字（如“兒”“書”）转成简体并去重，繁体模式下全部是繁体。点击关闭"
         else "白霜词库里有少量繁体字，简体模式下也会出现。点击开启，所有候选跟随当前简繁模式"
         radicalPref.summary = if (RimeRadicalLookup.isDisabled(ctx))
             "✅ 已关闭（默认）：先按 u 再打字母时不会吞掉 u 进入拆字模式。点击恢复白霜默认 u 拆字"

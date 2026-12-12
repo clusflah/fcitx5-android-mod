@@ -32,6 +32,25 @@ class RerankerCharVocab(tokens: List<String>) {
 
     val size: Int get() = tokToId.size
 
+    fun tokenIdOf(ch: Char): Long = tokToId[ch.toString()] ?: UNK_ID
+
+    /**
+     * Counts characters in [word] that are unknown or in the rare/traditional tail of the frequency-sorted vocab.
+     * Only active for full-size vocabs (>= [MIN_VOCAB_SIZE_FOR_RARE_PENALTY]) so small test vocabs are unaffected.
+     */
+    fun countRareOrUnknownChars(
+        word: String,
+        rareThreshold: Long = RARE_CHAR_VOCAB_THRESHOLD
+    ): Int {
+        if (size < MIN_VOCAB_SIZE_FOR_RARE_PENALTY) return 0
+        var count = 0
+        for (ch in word) {
+            val id = tokenIdOf(ch)
+            if (id == UNK_ID || id >= rareThreshold) count++
+        }
+        return count
+    }
+
     fun encodeContext(contextText: String, maxLen: Int = MAX_CTX_LEN): LongArray {
         val cleaned = buildString(contextText.length) {
             for (c in contextText) {
@@ -74,6 +93,8 @@ class RerankerCharVocab(tokens: List<String>) {
         const val EOS_ID = 3L
         const val MAX_CTX_LEN = 48
         const val MAX_CAND_LEN = 16
+        const val RARE_CHAR_VOCAB_THRESHOLD = 4500L
+        const val MIN_VOCAB_SIZE_FOR_RARE_PENALTY = 5000
 
         fun fromFile(file: File): RerankerCharVocab =
             file.bufferedReader(Charsets.UTF_8).use { fromReader(it) }
@@ -125,7 +146,32 @@ object RerankerPolicy {
     }
 
     /**
-     * Blends neural context score with Rime frequency rank prior (`-alpha * ln(rank + 1)`).
+     * Returns true only when [contextText] provides meaningful Chinese context for reranking [targetLen]-char candidates.
+     * - Empty / non-Hanzi context: skip reranking entirely and preserve Rime's frequency order.
+     * - Single-char candidates right after clause/sentence punctuation (e.g. "，", "。"): skip reranking,
+     *   since weak boundary context can let rare/traditional single chars outscore high-frequency chars.
+     */
+    fun hasUsableContext(contextText: String, targetLen: Int): Boolean {
+        val trimmed = contextText.trimEnd()
+        if (trimmed.isEmpty()) return false
+        var hasHanzi = false
+        for (ch in trimmed) {
+            if (ch in '\u4e00'..'\u9fff') {
+                hasHanzi = true
+                break
+            }
+        }
+        if (!hasHanzi) return false
+        if (targetLen <= 1) {
+            val last = trimmed.last()
+            if (last !in '\u4e00'..'\u9fff' && !last.isDigit()) return false
+        }
+        return true
+    }
+
+    /**
+     * Blends neural context score with Rime frequency rank prior (`-alpha * ln(rank + 1)`) and optional
+     * per-candidate [penalties] (e.g. for rare/traditional tail-vocab characters).
      * Never overrides candidate #0 unless another slot beats #0 by at least [margin].
      * Returns the reordered array of original candidate indices, or null if unchanged.
      */
@@ -133,12 +179,14 @@ object RerankerPolicy {
         eligibleOrigIndices: IntArray,
         rawScores: FloatArray,
         alpha: Float,
-        margin: Float
+        margin: Float,
+        penalties: FloatArray? = null
     ): IntArray? {
         val m = eligibleOrigIndices.size
         if (m < 2 || rawScores.size != m) return null
         val fused = FloatArray(m) { i ->
-            rawScores[i] - alpha * ln(eligibleOrigIndices[i].toFloat() + 1f)
+            val pen = if (penalties != null && i < penalties.size) penalties[i] else 0f
+            rawScores[i] - alpha * ln(eligibleOrigIndices[i].toFloat() + 1f) - pen
         }
         var bestSlot = 0
         for (i in 1 until m) {
@@ -172,6 +220,12 @@ object CandidateRerankerEngine {
 
     internal var DEFAULT_ALPHA = 0.0f
     internal var DEFAULT_MARGIN = 0.20f
+
+    private const val SINGLE_CHAR_MIN_ALPHA = 0.45f
+    private const val PHRASE_MIN_ALPHA = 0.15f
+    private const val SINGLE_CHAR_MIN_MARGIN = 0.35f
+    private const val RARE_SINGLE_CHAR_PENALTY = 2.0f
+    private const val RARE_PHRASE_CHAR_PENALTY = 0.8f
 
     data class RerankResult(
         val reorderedCandidates: Array<CandidateWord>,
@@ -406,17 +460,25 @@ object CandidateRerankerEngine {
         val eligibleOrig = RerankerPolicy.extractEligibleSlots(previewTexts, previewCount)
         if (eligibleOrig.size < 2) return@withContext null
 
+        val targetLen = candidates[eligibleOrig[0]].text.length
+        if (!RerankerPolicy.hasUsableContext(contextText, targetLen)) return@withContext null
+
         val eligibleTexts = List(eligibleOrig.size) { candidates[eligibleOrig[it]].text }
         val t0 = System.nanoTime()
 
-        val rawScores = synchronized(nativeLock) {
+        val (rawScores, penalties) = synchronized(nativeLock) {
             val (handle, v) = ensureLoadedLocked(appCtx)
             try {
                 val ctxIds = v.encodeContext(contextText)
                 val enc = v.encodeCandidates(eligibleTexts)
-                CandidateRerankerNative.nativeScore(
+                val scores = CandidateRerankerNative.nativeScore(
                     handle, ctxIds, enc.ids, enc.mask, eligibleTexts.size, enc.maxLen
                 )
+                val perCharPenalty = if (targetLen <= 1) RARE_SINGLE_CHAR_PENALTY else RARE_PHRASE_CHAR_PENALTY
+                val pen = FloatArray(eligibleTexts.size) { idx ->
+                    v.countRareOrUnknownChars(eligibleTexts[idx]) * perCharPenalty
+                }
+                scores to pen
             } finally {
                 idleJob?.cancel()
                 idleJob = scope.launch { delay(IDLE_RELEASE_MS); release() }
@@ -424,8 +486,14 @@ object CandidateRerankerEngine {
         }
         val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
 
+        val effectiveAlpha = maxOf(
+            activeAlpha,
+            if (targetLen <= 1) SINGLE_CHAR_MIN_ALPHA else PHRASE_MIN_ALPHA
+        )
+        val effectiveMargin = if (targetLen <= 1) maxOf(activeMargin, SINGLE_CHAR_MIN_MARGIN) else activeMargin
+
         val reorderedEligible = RerankerPolicy.selectRerankedOrder(
-            eligibleOrig, rawScores, activeAlpha, activeMargin
+            eligibleOrig, rawScores, effectiveAlpha, effectiveMargin, penalties
         ) ?: return@withContext null
 
         // Build full reordered list preserving original indices for ineligible slots and tail items
