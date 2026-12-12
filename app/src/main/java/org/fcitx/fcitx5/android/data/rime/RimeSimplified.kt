@@ -14,6 +14,9 @@ import java.io.File
 
 object RimeSimplified {
 
+    private const val PREF_NAME = "rime_defaults"
+    private const val KEY_APPLIED = "enable_simplified_unify_default_v1"
+
     private val PATCH = RimeCustomPatch(
         begin = "# >>> 简繁候选统一（由小企鹅输入法 设置 → Rime 语法模型 添加，可以整段删除）",
         end = "# <<< 简繁候选统一",
@@ -34,8 +37,26 @@ object RimeSimplified {
         PATCH.read(File(RimeGrammar.rimeDir(ctx), "rime_frost.custom.yaml")) != null
 
     /** Returns the files that couldn't be changed. */
-    fun enable(ctx: Context): List<String> =
-        PATCH.apply(RimeGrammar.rimeDir(ctx), RimeGrammar.SCHEMAS, SETTINGS)
+    fun enable(ctx: Context): List<String> = enableIn(RimeGrammar.rimeDir(ctx))
+
+    fun enableIn(rimeDir: File): List<String> =
+        PATCH.apply(rimeDir, RimeGrammar.SCHEMAS, SETTINGS)
 
     fun disable(ctx: Context) = PATCH.remove(RimeGrammar.rimeDir(ctx), RimeGrammar.SCHEMAS)
+
+    /**
+     * Enables simplified/traditional candidate unification once before fcitx starts,
+     * unless the user already manually configured `zh_unify` in `rime_frost.custom.yaml`.
+     */
+    fun applyDefaultOnce(ctx: Context, rimeDir: File) {
+        val sp = ctx.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        if (sp.getBoolean(KEY_APPLIED, false)) return
+        val frostCustom = File(rimeDir, "rime_frost.custom.yaml")
+        val alreadyCustomized = frostCustom.exists() &&
+            runCatching { frostCustom.readText().contains("zh_unify") }.getOrDefault(false)
+        if (!alreadyCustomized) {
+            enableIn(rimeDir)
+        }
+        sp.edit().putBoolean(KEY_APPLIED, true).apply()
+    }
 }

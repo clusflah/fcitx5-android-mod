@@ -81,4 +81,32 @@ class CandidateRerankerTest {
         assertTrue(tailSwap != null)
         assertArrayEquals(intArrayOf(0, 2, 1), tailSwap)
     }
+
+    @Test
+    fun contextGuardAndRareCharPenalty() {
+        // Empty or non-Hanzi context skips reranking
+        assertEquals(false, RerankerPolicy.hasUsableContext("", 1))
+        assertEquals(false, RerankerPolicy.hasUsableContext("   ", 2))
+        assertEquals(false, RerankerPolicy.hasUsableContext("hello 123", 1))
+        assertEquals(false, RerankerPolicy.hasUsableContext("hello 123", 2))
+
+        // Trailing punctuation skips single-char reranking, but allows multi-char phrases
+        assertEquals(false, RerankerPolicy.hasUsableContext("为什么生僻字排得很靠前，", 1))
+        assertEquals(true, RerankerPolicy.hasUsableContext("为什么生僻字排得很靠前，", 2))
+
+        // Hanzi tail allows both single-char and phrase reranking
+        assertEquals(true, RerankerPolicy.hasUsableContext("我今天", 1))
+        assertEquals(true, RerankerPolicy.hasUsableContext("我今天", 2))
+
+        // Rare-char penalty prevents rare/traditional single char at slot #3 from overtaking common #0
+        val slots = intArrayOf(0, 1, 2, 3)
+        val blockedRare = RerankerPolicy.selectRerankedOrder(
+            slots,
+            rawScores = floatArrayOf(1.2f, 1.0f, 0.9f, 2.2f),
+            alpha = 0.45f,
+            margin = 0.35f,
+            penalties = floatArrayOf(0f, 0f, 0f, 2.0f)
+        )
+        assertNull(blockedRare)
+    }
 }
