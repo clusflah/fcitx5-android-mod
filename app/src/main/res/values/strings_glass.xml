@@ -29,6 +29,12 @@
     <string name="glass_press_morph_summary">Elastic droplet expansion and specular boost when pressing keys</string>
     <string name="glass_dynamic_backdrop">Dynamic Aurora Backdrop</string>
     <string name="glass_dynamic_backdrop_summary">Use a multi-color luminous backdrop when no custom backdrop image is set</string>
+    <string name="glass_backdrop_palette">Dynamic Backdrop Palette</string>
+    <string name="glass_palette_aurora">Aurora (Default)</string>
+    <string name="glass_palette_porcelain">Minimalist Porcelain &amp; Titanium</string>
+    <string name="glass_palette_nordic">Nordic Mist &amp; Fjord</string>
+    <string name="glass_palette_jade">Jade Silk</string>
+    <string name="glass_palette_twilight">Twilight Obsidian</string>
     <string name="glass_animate_backdrop">Animate Backdrop Drift</string>
     <string name="glass_animate_backdrop_summary">Slowly drift the luminous backdrop orbs while the keyboard is shown</string>
     <string name="glass_power_save_fallback">Disable in Battery Saver</string>

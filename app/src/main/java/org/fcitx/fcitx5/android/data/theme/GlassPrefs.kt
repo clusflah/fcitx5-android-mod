@@ -21,6 +21,14 @@ class GlassPrefs(sharedPreferences: SharedPreferences) :
         Off(R.string.glass_mode_off);
     }
 
+    enum class BackdropPalette(override val stringRes: Int) : ManagedPreferenceEnum {
+        Aurora(R.string.glass_palette_aurora),
+        Porcelain(R.string.glass_palette_porcelain),
+        Nordic(R.string.glass_palette_nordic),
+        Jade(R.string.glass_palette_jade),
+        Twilight(R.string.glass_palette_twilight);
+    }
+
     val mode = enumList(
         R.string.glass_mode,
         "glass_mode",
@@ -163,6 +171,12 @@ class GlassPrefs(sharedPreferences: SharedPreferences) :
         true,
         R.string.glass_dynamic_backdrop_summary
     ) { enabled && !hasBothCustomBackdrops }
+
+    val backdropPalette = enumList(
+        R.string.glass_backdrop_palette,
+        "glass_backdrop_palette",
+        BackdropPalette.Aurora
+    ) { enabled && !hasBothCustomBackdrops && dynamicBackdrop.getValue() }
 
     val animateBackdrop = switch(
         R.string.glass_animate_backdrop,

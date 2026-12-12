@@ -27,6 +27,7 @@ import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.daemon.FcitxDaemon
 import org.fcitx.fcitx5.android.data.rime.RimeGrammar
 import org.fcitx.fcitx5.android.data.rime.RimeGrammar.Model
+import org.fcitx.fcitx5.android.data.rime.RimeRadicalLookup
 import org.fcitx.fcitx5.android.data.rime.RimeSimplified
 import java.io.File
 
@@ -53,6 +54,7 @@ class RimeGrammarFragment : PreferenceFragmentCompat() {
     private lateinit var importPref: Preference
     private lateinit var deletePref: Preference
     private lateinit var unifyPref: Preference
+    private lateinit var radicalPref: Preference
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -101,11 +103,13 @@ class RimeGrammarFragment : PreferenceFragmentCompat() {
         screen.addPreference(switchPref)
         screen.addPreference(model)
         listOf(downloadPref, importPref, deletePref).forEach { model.addPreference(it) }
-        // mod: 简繁候选统一 (RimeSimplified), also a 白霜 custom.yaml setting
-        val script = PreferenceCategory(screen.context).apply { title = "简繁"; isIconSpaceReserved = false }
+        // mod: 简繁候选统一 (RimeSimplified) 与关闭 u 开头拆字反查 (RimeRadicalLookup), 白霜 custom.yaml 设置
+        val script = PreferenceCategory(screen.context).apply { title = "白霜方案调整"; isIconSpaceReserved = false }
         unifyPref = plain(screen, "简体只出简体字，繁体只出繁体字", null) { onUnifyClick() }
+        radicalPref = plain(screen, "关闭 u 开头拆字反查", null) { onRadicalClick() }
         screen.addPreference(script)
         script.addPreference(unifyPref)
+        script.addPreference(radicalPref)
         screen.addPreference(plain(
             screen, null,
             "注意：模型约 $SIZE_MB MB，启用或停用后会重新部署 Rime，要等一会儿才能打字。" +
@@ -183,6 +187,21 @@ class RimeGrammarFragment : PreferenceFragmentCompat() {
                 Toast.makeText(ctx, "这些文件的格式无法自动修改：${failed.joinToString()}", Toast.LENGTH_LONG).show()
             }
             redeploy("已开启简繁候选统一")
+        }
+        refresh()
+    }
+
+    private fun onRadicalClick() {
+        val ctx = requireContext()
+        if (RimeRadicalLookup.isDisabled(ctx)) {
+            RimeRadicalLookup.restore(ctx)
+            redeploy("已恢复白霜默认 u 开头拆字")
+        } else {
+            val failed = RimeRadicalLookup.disable(ctx)
+            if (failed.isNotEmpty()) {
+                Toast.makeText(ctx, "这些文件的格式无法自动修改：${failed.joinToString()}", Toast.LENGTH_LONG).show()
+            }
+            redeploy("已关闭 u 开头拆字反查")
         }
         refresh()
     }
@@ -266,6 +285,9 @@ class RimeGrammarFragment : PreferenceFragmentCompat() {
         unifyPref.summary = if (RimeSimplified.enabled(ctx))
             "✅ 已开启：简体模式下繁体字（如“書”）转成简体，繁体模式下全部是繁体。点击关闭"
         else "白霜词库里有少量繁体字，简体模式下也会出现。点击开启，所有候选跟随当前简繁模式"
+        radicalPref.summary = if (RimeRadicalLookup.isDisabled(ctx))
+            "✅ 已关闭（默认）：先按 u 再打字母时不会吞掉 u 进入拆字模式。点击恢复白霜默认 u 拆字"
+        else "当前使用白霜默认 u 开头拆字反查。点击关闭"
         deletePref.summary = installed.joinToString("、") { "${it.fileName}（${RimeGrammar.sizeMb(ctx, it)} MB）" }
     }
 

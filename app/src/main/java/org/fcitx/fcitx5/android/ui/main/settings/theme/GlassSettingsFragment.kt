@@ -152,6 +152,8 @@ class GlassSettingsFragment : ManagedPreferenceFragment(ThemeManager.glassPrefs)
         }
         findPreference<Preference>("glass_backdrop_brightness")?.isEnabled = enabled && hasAny
         findPreference<Preference>("glass_dynamic_backdrop")?.isEnabled = enabled && !hasBoth
+        findPreference<Preference>("glass_backdrop_palette")?.isEnabled =
+            enabled && !hasBoth && gp.dynamicBackdrop.getValue()
         findPreference<Preference>("glass_animate_backdrop")?.isEnabled =
             enabled && !hasBoth && gp.dynamicBackdrop.getValue()
     }
