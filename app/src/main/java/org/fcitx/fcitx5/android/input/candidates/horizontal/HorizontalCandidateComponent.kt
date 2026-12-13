@@ -57,6 +57,7 @@ import splitties.dimensions.dp
 import kotlin.math.max
 
 private const val T9_CANDIDATES_PER_ROW = 5
+private const val TWO_ROW_CANDIDATES_PER_ROW = 6
 
 class HorizontalCandidateComponent :
     UniqueViewComponent<HorizontalCandidateComponent, LinearLayout>(), InputBroadcastReceiver {
@@ -337,9 +338,11 @@ class HorizontalCandidateComponent :
             rowDividerView.visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
             bottomRecyclerView.adapter = if (isTwoRowActive) bottomAdapter else adapter
             if (isTwoRowActive) {
-                layoutMinWidth = 0
+                layoutMinWidth = twoRowSlotMinWidth(bottomRecyclerView.width)
                 layoutFlexGrow = 0f
                 syncTwoRowSlices()
+            } else {
+                updateSingleRowLayoutParams(adapter.candidates.size)
             }
         }
         if ((modeChanged || sizeChanged) && adapter.candidates.isNotEmpty()) {
@@ -364,9 +367,48 @@ class HorizontalCandidateComponent :
         }
     }
 
+    private fun twoRowSlotMinWidth(w: Int): Int {
+        if (w <= 0) return 0
+        return max(0, w / TWO_ROW_CANDIDATES_PER_ROW - dividerDrawable.intrinsicWidth)
+    }
+
     private fun singleRowAutoMinWidth(w: Int, maxSpanCount: Int): Int {
+        if (w <= 0) return 0
         val perSlot = w / maxSpanCount - dividerDrawable.intrinsicWidth
         return if (T9Pinyin.active) perSlot else minOf(perSlot, view.dp(42))
+    }
+
+    private fun updateSingleRowLayoutParams(candidateCount: Int) {
+        val maxSpanCount = maxSpanCount()
+        when (fillStyle) {
+            NeverFillWidth -> {
+                layoutMinWidth = 0
+                layoutFlexGrow = 0f
+            }
+            AutoFillWidth -> {
+                layoutMinWidth = singleRowAutoMinWidth(bottomRecyclerView.width, maxSpanCount)
+                layoutFlexGrow = if (candidateCount < maxSpanCount) 0f else 1f
+            }
+            AlwaysFillWidth -> {
+                layoutMinWidth = 0
+                layoutFlexGrow = 1f
+            }
+        }
+    }
+
+    private fun applyMinWidthToChildren(rv: RecyclerView) {
+        val minW = max(rv.dp(28), layoutMinWidth)
+        var changed = false
+        for (i in 0 until rv.childCount) {
+            val child = rv.getChildAt(i)
+            if (child.minimumWidth != minW) {
+                child.minimumWidth = minW
+                changed = true
+            }
+        }
+        if (changed) {
+            rv.post { rv.requestLayout() }
+        }
     }
 
     private var syncingScroll = false
@@ -404,8 +446,17 @@ class HorizontalCandidateComponent :
         object : RecyclerView(context) {
             override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                 super.onSizeChanged(w, h, oldw, oldh)
-                if (!isTwoRowActive && fillStyle == AutoFillWidth) {
-                    layoutMinWidth = singleRowAutoMinWidth(w, maxSpanCount())
+                val newMinWidth = when {
+                    isTwoRowActive -> twoRowSlotMinWidth(w)
+                    fillStyle == AutoFillWidth -> singleRowAutoMinWidth(w, maxSpanCount())
+                    else -> return
+                }
+                if (newMinWidth != layoutMinWidth) {
+                    layoutMinWidth = newMinWidth
+                    if (isTwoRowActive) {
+                        applyMinWidthToChildren(topRecyclerView)
+                    }
+                    applyMinWidthToChildren(this)
                 }
             }
         }.apply {
@@ -451,26 +502,12 @@ class HorizontalCandidateComponent :
     override fun onCandidateUpdate(data: FcitxEvent.CandidateListEvent.Data) {
         val candidates = data.candidates
         val total = data.total
-        val maxSpanCount = maxSpanCount()
         adapter.textSizeSp = candidateFontSizePref.toFloat()
         if (isTwoRowActive) {
-            layoutMinWidth = 0
+            layoutMinWidth = twoRowSlotMinWidth(bottomRecyclerView.width)
             layoutFlexGrow = 0f
         } else {
-            when (fillStyle) {
-                NeverFillWidth -> {
-                    layoutMinWidth = 0
-                    layoutFlexGrow = 0f
-                }
-                AutoFillWidth -> {
-                    layoutMinWidth = singleRowAutoMinWidth(bottomRecyclerView.width, maxSpanCount)
-                    layoutFlexGrow = if (candidates.size < maxSpanCount) 0f else 1f
-                }
-                AlwaysFillWidth -> {
-                    layoutMinWidth = 0
-                    layoutFlexGrow = 1f
-                }
-            }
+            updateSingleRowLayoutParams(candidates.size)
         }
         rerankJob?.cancel()
         rerankedTop = null

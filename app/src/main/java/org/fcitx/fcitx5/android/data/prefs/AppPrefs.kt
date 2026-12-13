@@ -395,7 +395,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.horizontal_candidate_style,
             "horizontal_candidate_style",
             HorizontalCandidateMode.AutoFillWidth
-        )
+        ) { !twoRowCandidates.getValue() }
         val expandedCandidateStyle = enumList(
             R.string.expanded_candidate_style,
             "expanded_candidate_style",
@@ -416,6 +416,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 8,
                 4,
                 12,
+                enableUiOn = {
+                    expandedCandidateStyle.getValue() == ExpandedCandidateStyle.Grid ||
+                        (!twoRowCandidates.getValue() && horizontalCandidateStyle.getValue() == HorizontalCandidateMode.AutoFillWidth)
+                }
             )
             expandedCandidateGridSpanCount = primary
             expandedCandidateGridSpanCountLandscape = secondary
