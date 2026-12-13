@@ -146,6 +146,21 @@ object RerankerPolicy {
     }
 
     /**
+     * Strips the currently composing [clientPreedit] from the end of [editorBefore] returned by
+     * `InputConnection.getTextBeforeCursor()`, so the reranker never treats the currently typed
+     * candidate itself as preceding context (which would make the model strongly penalize the true
+     * top candidate for repeating itself, e.g. "在在" / "而而").
+     */
+    fun stripComposingSuffix(editorBefore: String, clientPreedit: String): String {
+        if (editorBefore.isEmpty() || clientPreedit.isEmpty()) return editorBefore
+        return if (editorBefore.endsWith(clientPreedit)) {
+            editorBefore.substring(0, editorBefore.length - clientPreedit.length)
+        } else {
+            editorBefore
+        }
+    }
+
+    /**
      * Returns true only when [contextText] provides meaningful Chinese context for reranking [targetLen]-char candidates.
      * - Empty / non-Hanzi context: skip reranking entirely and preserve Rime's frequency order.
      * - Single-char candidates right after clause/sentence punctuation (e.g. "，", "。"): skip reranking,
@@ -224,8 +239,8 @@ object CandidateRerankerEngine {
     private const val SINGLE_CHAR_MIN_ALPHA = 0.45f
     private const val PHRASE_MIN_ALPHA = 0.15f
     private const val SINGLE_CHAR_MIN_MARGIN = 0.35f
-    private const val RARE_SINGLE_CHAR_PENALTY = 2.0f
-    private const val RARE_PHRASE_CHAR_PENALTY = 0.8f
+    private const val RARE_SINGLE_CHAR_PENALTY = 100.0f
+    private const val RARE_PHRASE_CHAR_PENALTY = 1.2f
 
     data class RerankResult(
         val reorderedCandidates: Array<CandidateWord>,

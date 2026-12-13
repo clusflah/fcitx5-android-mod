@@ -74,6 +74,7 @@ class HorizontalCandidateComponent :
     private var fieldBlocked = false
     private var isChineseIme = true
     private var currentPreedit = ""
+    private var currentClientPreedit = ""
     private var rerankJob: Job? = null
     private var prewarmJob: Job? = null
     @Volatile
@@ -114,6 +115,10 @@ class HorizontalCandidateComponent :
             rerankJob?.cancel()
             rerankedTop = null
         }
+    }
+
+    override fun onClientPreeditUpdate(data: org.fcitx.fcitx5.android.core.FormattedText) {
+        currentClientPreedit = data.toString()
     }
 
     override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
@@ -494,9 +499,10 @@ class HorizontalCandidateComponent :
         if (preeditSnapshot.isEmpty() || !CandidateRerankerEngine.isReady(context)) return
 
         rerankJob = service.lifecycleScope.launch {
-            val editorBefore = runCatching {
+            val rawEditorBefore = runCatching {
                 service.currentInputConnection?.getTextBeforeCursor(48, 0)?.toString()
             }.getOrNull().orEmpty()
+            val editorBefore = RerankerPolicy.stripComposingSuffix(rawEditorBefore, currentClientPreedit)
             val hanziPrefix = RerankerPolicy.extractHanziPreeditPrefix(preeditSnapshot)
             val fullCtx = editorBefore + hanziPrefix
             val res = try {

@@ -91,12 +91,12 @@ jobs:
           SIGN_KEY_PWD: ${{ secrets.SIGN_KEY_PWD }}
           SIGN_KEY_ALIAS: ${{ secrets.SIGN_KEY_ALIAS }}
           BUILD_VERSION_NAME: ${{ steps.ver.outputs.name }}
-          BUILD_COMMIT_HASH: ${{ github.sha }}
         run: |
           if [ -z "$SIGN_KEY_BASE64" ]; then
             echo "::error::Secret SIGN_KEY_BASE64 is not set"
             exit 1
           fi
+          export BUILD_COMMIT_HASH="$(git rev-parse HEAD)"
           ./gradlew :app:assembleRelease
 
       - name: Publish release
