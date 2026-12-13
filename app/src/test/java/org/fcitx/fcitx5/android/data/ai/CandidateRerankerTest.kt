@@ -84,6 +84,11 @@ class CandidateRerankerTest {
 
     @Test
     fun contextGuardAndRareCharPenalty() {
+        // Strip composing text returned by getTextBeforeCursor()
+        assertEquals("", RerankerPolicy.stripComposingSuffix("在", "在"))
+        assertEquals("为什么排在上面一行。", RerankerPolicy.stripComposingSuffix("为什么排在上面一行。而", "而"))
+        assertEquals("我今天", RerankerPolicy.stripComposingSuffix("我今天", ""))
+
         // Empty or non-Hanzi context skips reranking
         assertEquals(false, RerankerPolicy.hasUsableContext("", 1))
         assertEquals(false, RerankerPolicy.hasUsableContext("   ", 2))
