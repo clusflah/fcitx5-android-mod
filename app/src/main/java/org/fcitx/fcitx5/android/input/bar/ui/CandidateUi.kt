@@ -10,6 +10,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import splitties.dimensions.dp
@@ -46,9 +47,23 @@ class CandidateUi(override val ctx: Context, theme: Theme, private val horizonta
         isFocusable = false
     }
 
-    val expandButton = ToolButton(ctx, R.drawable.ic_baseline_expand_more_24, theme).apply {
+    val expandButton = ToolButton(
+        ctx,
+        R.drawable.ic_baseline_expand_more_24,
+        theme,
+        showCircleBackground = false
+    ).apply {
         id = R.id.expand_candidate_btn
         visibility = View.INVISIBLE
+        elevation = 0f
+        outlineProvider = null
+        stateListAnimator = null
+        setIconTint(
+            ColorUtils.setAlphaComponent(
+                theme.altKeyTextColor,
+                if (theme.isDark) 0xB8 else 0xA6
+            )
+        )
     }
 
     override val root = ctx.constraintLayout {
