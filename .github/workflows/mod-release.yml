@@ -123,8 +123,9 @@ jobs:
             echo "::error::Secret SIGN_KEY_BASE64 is not set"
             exit 1
           fi
-          ./gradlew :app:assembleRelease
-          ./gradlew :assembleReleasePlugins
+          ./gradlew :app:assembleRelease \
+            :plugin:clipboard-filter:assembleRelease \
+            :plugin:clipboard-sync:assembleRelease
 
       - name: Publish release
         env:
@@ -137,11 +138,12 @@ jobs:
 
           - 只支持 arm64-v8a
           - 包名 org.fcitx.fcitx5.android.mod，可与原版共存
-          - 插件需和主程序来自同一个 Release（同一签名）"
+          - 主程序已内置 Rime（白霜全拼 / 九键）与英文输入；附带插件与全家桶一致（clipboard-filter、clipboard-sync），需和主程序来自同一个 Release（同一签名）"
           gh release create "v${VERSION}" --target "$(git rev-parse HEAD)" \
             --title "v${VERSION}" --notes "$notes" \
             app/build/outputs/apk/release/*.apk \
-            plugin/*/build/outputs/apk/release/*.apk
+            plugin/clipboard-filter/build/outputs/apk/release/*.apk \
+            plugin/clipboard-sync/build/outputs/apk/release/*.apk
 
       - name: Start the all-in-one build
         env:

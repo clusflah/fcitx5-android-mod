@@ -32,16 +32,10 @@ object RimeGrammar {
     /** a smaller file is not a complete model */
     private const val MIN_SIZE = 100_000_000L
 
-    /** 白霜 schemas with a grammar section, see rime-frost's *.schema.yaml */
+    /** 白霜 schemas bundled in this mod with a grammar section, see rime-frost's *.schema.yaml */
     val SCHEMAS = listOf(
         "rime_frost",
         "rime_frost_t9",
-        "rime_frost_double_pinyin",
-        "rime_frost_double_pinyin_abc",
-        "rime_frost_double_pinyin_flypy",
-        "rime_frost_double_pinyin_mspy",
-        "rime_frost_double_pinyin_sogou",
-        "rime_frost_double_pinyin_ziguang",
     )
 
     private val PATCH = RimeCustomPatch(

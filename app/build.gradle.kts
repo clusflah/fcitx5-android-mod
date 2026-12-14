@@ -71,10 +71,31 @@ fcitxComponent {
         "libime",
         "fcitx5-chinese-addons"
     )
-    // exclude (delete immediately after install) tables that nobody would use
-    excludeFiles = listOf("cangjie", "erbi", "qxm", "wanfeng").map {
+    // exclude (delete immediately after install) built-in pinyin/table IMs and their large dicts:
+    // mod ships Rime (白霜拼音 + 九键) + English (keyboard-us) out of the box
+    excludeFiles = listOf(
+        "cangjie", "erbi", "qxm", "wanfeng",
+        "pinyin", "shuangpin", "wbpy", "wbx", "zrm", "db"
+    ).map {
         "usr/share/fcitx5/inputmethod/$it.conf"
-    }
+    } + listOf(
+        "usr/share/fcitx5/addon/pinyin.conf",
+        "usr/share/fcitx5/addon/pinyinhelper.conf",
+        "usr/share/fcitx5/addon/table.conf",
+        "usr/share/libime/zh_CN.lm",
+        "usr/share/libime/sc.dict",
+        "usr/share/libime/zh_CN.lm.predict",
+        "usr/share/libime/extb.dict",
+        "usr/share/fcitx5/table/wbpy.main.dict",
+        "usr/share/fcitx5/table/wbx.main.dict",
+        "usr/share/fcitx5/table/zrm.main.dict",
+        "usr/share/fcitx5/table/db.main.dict",
+        "usr/share/fcitx5/pinyin/chaizi.dict",
+        "usr/share/fcitx5/pinyin/sp.dat.example",
+        "usr/share/fcitx5/pinyin/symbols",
+        // keep usr/share/fcitx5/pinyinhelper/py_table.mb (used by PreeditTone for tone marks)
+        "usr/share/fcitx5/pinyinhelper/py_stroke.mb",
+    )
     installPrebuiltAssets = true
 }
 
@@ -329,16 +350,62 @@ abstract class BundlePluginsTask : DefaultTask() {
         val descriptorFile = rime.resolve("descriptor.json")
         @Suppress("UNCHECKED_CAST")
         val old = JsonSlurper().parse(descriptorFile) as Map<String, Any?>
-        val added = rimeData.files.flatMap { it.list()?.toList().orEmpty() }.toSet()
+        val rimeDataDir = rime.resolve("usr/share/rime-data")
+        fs.copy {
+            from(rimeData)
+            // keep 白霜全拼 (rime_frost) + 九键 (rime_frost_t9) + English (melt_eng); drop unused schemas/dicts
+            exclude(
+                "cn_dicts_wb/**",
+                "cn_dicts_common/**",
+                "stroke.dict.yaml",
+                "stroke.schema.yaml",
+                "luna_pinyin.dict.yaml",
+                "cangjie5.dict.yaml",
+                "cangjie5.schema.yaml",
+                "cangjie5_express.schema.yaml",
+                "bopomofo*.schema.yaml",
+                "rime_frost_wubi86.*",
+                "rime_frost_moqi_single_xh.*",
+                "rime_frost_double_pinyin*.schema.yaml",
+                "en_dicts/cn_en_*double_pinyin*.txt",
+                "en_dicts/cn_en_flypy.txt",
+                "en_dicts/cn_en_mspy.txt",
+                "en_dicts/cn_en_sogou.txt",
+                "en_dicts/cn_en_abc.txt",
+                "en_dicts/cn_en_ziguang.txt",
+            )
+            includeEmptyDirs = false
+            into(rimeDataDir)
+        }
+        // Also prune default schemas/dicts inherited from the base Rime plugin APK
+        rimeDataDir.listFiles()?.forEach { f ->
+            if (f.isFile && (
+                    f.name.startsWith("luna_pinyin") ||
+                    f.name.startsWith("cangjie5") ||
+                    f.name.startsWith("bopomofo") ||
+                    f.name == "stroke.dict.yaml" ||
+                    f.name == "stroke.schema.yaml"
+                )) {
+                f.delete()
+            }
+        }
+        // Trim default.yaml schema_list to only the bundled 白霜 full-pinyin & T9 schemas
+        val defaultYaml = rimeDataDir.resolve("default.yaml")
+        if (defaultYaml.exists()) {
+            val pruned = defaultYaml.readLines().filterNot { line ->
+                val t = line.trimStart()
+                t.startsWith("- schema: rime_frost_double_pinyin") ||
+                    t.startsWith("- schema: rime_frost_wubi86") ||
+                    t.startsWith("- schema: rime_frost_moqi_single_xh")
+            }.joinToString("\n") + "\n"
+            defaultYaml.writeText(pruned)
+        }
+        val added = rimeDataDir.list()?.toSet().orEmpty()
         // drop symlinks the new data replaces with real files (rime-data/opencc -> usr/share/opencc)
         @Suppress("UNCHECKED_CAST")
         val symlinks = (old["symlinks"] as? Map<String, String>).orEmpty().filterKeys { key ->
             !key.startsWith("usr/share/rime-data/") ||
                 key.removePrefix("usr/share/rime-data/").substringBefore('/') !in added
-        }
-        fs.copy {
-            from(rimeData)
-            into(rime.resolve("usr/share/rime-data"))
         }
         if (!extraRimeDicts.isEmpty) {
             val cnDictsDir = rime.resolve("usr/share/rime-data/cn_dicts")
