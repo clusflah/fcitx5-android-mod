@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
- * SPDX-FileCopyrightText: Copyright 2021-2025 Fcitx5 for Android Contributors
+ * SPDX-FileCopyrightText: Copyright 2021-2026 Fcitx5 for Android Contributors
  */
 package org.fcitx.fcitx5.android.data
 
@@ -80,7 +80,7 @@ object UserDataManager {
                 zipStream.putNextEntry(ZipEntry("files/$COMMON_PHRASES"))
                 f.inputStream().use { it.copyTo(zipStream) }
             }
-            // recently_used moved to SharedPreference and shoud not be exported
+            // recently_used moved to SharedPreference and should not be exported
             // metadata
             zipStream.putNextEntry(ZipEntry("metadata.json"))
             val pkgInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
@@ -105,19 +105,22 @@ object UserDataManager {
         }
     }
 
-    fun import(src: InputStream) = runCatching {
+    fun import(src: InputStream): Result<Metadata> = runCatching {
         ZipInputStream(src).use { zipStream ->
             withTempDir { tempDir ->
-                val extracted = zipStream.extract(tempDir)
-                val metadataFile = extracted.find { it.name == "metadata.json" }
-                    ?: errorRuntime(R.string.exception_user_data_metadata)
+                val topLevel = zipStream.extract(tempDir)
+                val importRoot =
+                    if (topLevel.size == 1 && topLevel[0].isDirectory) topLevel[0] else tempDir
+                val metadataFile = File(importRoot, "metadata.json")
+                if (!metadataFile.exists())
+                    errorRuntime(R.string.exception_user_data_metadata)
                 val metadata = json.decodeFromString<Metadata>(metadataFile.readText())
                 // accept backups from the official build and its variants (.debug / .mod)
                 if (!isCompatiblePackage(metadata.packageName))
                     errorRuntime(R.string.exception_user_data_package_name_mismatch)
                 // default SharedPreferences file is named "<packageName>_preferences.xml";
                 // rename it so settings from another variant apply to this one
-                val prefsSrc = File(tempDir, "shared_prefs")
+                val prefsSrc = File(importRoot, "shared_prefs")
                 if (metadata.packageName != BuildConfig.APPLICATION_ID) {
                     val from = File(prefsSrc, "${metadata.packageName}_preferences.xml")
                     val to = File(prefsSrc, "${BuildConfig.APPLICATION_ID}_preferences.xml")
@@ -128,13 +131,13 @@ object UserDataManager {
                 }
                 copyDir(prefsSrc, sharedPrefsDir)
                 // common phrases (常用语)
-                File(tempDir, "files/$COMMON_PHRASES").takeIf { it.isFile }
+                File(importRoot, "files/$COMMON_PHRASES").takeIf { it.isFile }
                     ?.copyTo(File(appContext.filesDir, COMMON_PHRASES), overwrite = true)
-                copyDir(File(tempDir, "databases"), dataBasesDir)
-                copyDir(File(tempDir, "external"), externalDir)
+                copyDir(File(importRoot, "databases"), dataBasesDir)
+                copyDir(File(importRoot, "external"), externalDir)
                 // keep importing recently_used for backwords compatibility
-                copyDir(File(tempDir, "recently_used"), recentlyUsedDir)
-                metadata
+                copyDir(File(importRoot, "recently_used"), recentlyUsedDir)
+                return@runCatching metadata
             }
         }
     }
