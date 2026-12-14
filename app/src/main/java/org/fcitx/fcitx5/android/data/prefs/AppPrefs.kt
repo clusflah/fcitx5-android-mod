@@ -388,7 +388,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val twoRowCandidates = switch(
             R.string.two_row_candidates,
             "two_row_candidates",
-            true,
+            false,
             R.string.two_row_candidates_summary
         )
         val horizontalCandidateStyle = enumList(

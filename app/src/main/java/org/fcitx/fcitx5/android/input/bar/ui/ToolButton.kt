@@ -59,11 +59,16 @@ class ToolButton(context: Context) : CustomGestureView(context) {
             image.alpha = value
         }
 
-    constructor(context: Context, @DrawableRes icon: Int, theme: Theme) : this(context) {
+    constructor(
+        context: Context,
+        @DrawableRes icon: Int,
+        theme: Theme,
+        showCircleBackground: Boolean = true
+    ) : this(context) {
         buttonTheme = theme
         image.imageTintList = ColorStateList.valueOf(theme.altKeyTextColor)
         setIcon(icon)
-        if (roundButtons || Glass.style(theme).let { it.enabled && it.targetToolbar }) {
+        if (showCircleBackground && (roundButtons || Glass.style(theme).let { it.enabled && it.targetToolbar })) {
             circleColor = theme.keyBackgroundColor
         }
         setPressHighlightColor(theme.keyPressHighlightColor)

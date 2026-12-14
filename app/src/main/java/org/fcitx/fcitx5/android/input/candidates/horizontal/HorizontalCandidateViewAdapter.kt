@@ -18,8 +18,11 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.wrapContent
 import splitties.views.setPaddingDp
 
-open class HorizontalCandidateViewAdapter(val theme: Theme) :
-    RecyclerView.Adapter<CandidateViewHolder>() {
+open class HorizontalCandidateViewAdapter(
+    val theme: Theme,
+    val highlightFirstItem: Boolean = false,
+    val isSecondaryRow: Boolean = false
+) : RecyclerView.Adapter<CandidateViewHolder>() {
 
     init {
         setHasStableIds(true)
@@ -94,7 +97,7 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
         val ui = CandidateItemUi(parent.context, theme, textSizeSp)
         ui.root.apply {
             minimumWidth = dp(28)
-            setPaddingDp(7, 0, 7, 0)
+            setPaddingDp(8, 0, 8, 0)
             layoutParams = RecyclerView.LayoutParams(wrapContent, matchParent)
         }
         return CandidateViewHolder(ui)
@@ -102,8 +105,16 @@ open class HorizontalCandidateViewAdapter(val theme: Theme) :
 
     @CallSuper
     override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
+        val isPrimary = highlightFirstItem && position == 0
+        val hPad = if (isPrimary) 10 else 8
+        holder.ui.root.setPaddingDp(hPad, 0, hPad, 0)
         holder.ui.setTextSize(textSizeSp)
-        holder.update(origIndices.getOrElse(position) { position }, candidates[position])
+        holder.update(
+            newIndex = origIndices.getOrElse(position) { position },
+            newCandidate = candidates[position],
+            isPrimary = isPrimary,
+            isSecondary = isSecondaryRow
+        )
     }
 
     @CallSuper

@@ -6,8 +6,6 @@
 package org.fcitx.fcitx5.android.input.candidates.horizontal
 
 import android.content.res.Configuration
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.shapes.RectShape
 import android.os.Build
 import android.text.InputType
 import android.view.View
@@ -55,9 +53,30 @@ import org.fcitx.fcitx5.android.input.dependency.theme
 import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
 import kotlin.math.max
+import kotlin.math.min
 
 private const val T9_CANDIDATES_PER_ROW = 5
 private const val TWO_ROW_CANDIDATES_PER_ROW = 6
+private const val CANDIDATE_ITEM_GAP_DP = 4
+private const val TWO_ROW_VERTICAL_GAP_DP = 2
+
+private fun secondaryRowTextSize(primarySp: Float): Float =
+    min(primarySp - 1.5f, primarySp * 0.875f).coerceAtLeast(11f)
+
+private fun isBottomBlockIndex(globalIdx: Int): Boolean =
+    (globalIdx / TWO_ROW_CANDIDATES_PER_ROW) % 2 == 0
+
+private fun bottomPosToGlobalIndex(pos: Int): Int {
+    val block = pos / TWO_ROW_CANDIDATES_PER_ROW
+    val offset = pos % TWO_ROW_CANDIDATES_PER_ROW
+    return block * (TWO_ROW_CANDIDATES_PER_ROW * 2) + offset
+}
+
+private fun topPosToGlobalIndex(pos: Int): Int {
+    val block = pos / TWO_ROW_CANDIDATES_PER_ROW
+    val offset = pos % TWO_ROW_CANDIDATES_PER_ROW
+    return block * (TWO_ROW_CANDIDATES_PER_ROW * 2) + TWO_ROW_CANDIDATES_PER_ROW + offset
+}
 
 class HorizontalCandidateComponent :
     UniqueViewComponent<HorizontalCandidateComponent, LinearLayout>(), InputBroadcastReceiver {
@@ -189,10 +208,14 @@ class HorizontalCandidateComponent :
         )
     }
 
-    private fun createRowAdapter(): HorizontalCandidateViewAdapter =
-        object : HorizontalCandidateViewAdapter(theme) {
+    private fun createRowAdapter(
+        highlightFirstItem: Boolean,
+        isSecondaryRow: Boolean
+    ): HorizontalCandidateViewAdapter =
+        object : HorizontalCandidateViewAdapter(theme, highlightFirstItem, isSecondaryRow) {
             init {
-                textSizeSp = candidateFontSizePref.toFloat()
+                val primarySp = candidateFontSizePref.toFloat()
+                textSizeSp = if (isSecondaryRow) secondaryRowTextSize(primarySp) else primarySp
             }
 
             override fun onBindViewHolder(holder: CandidateViewHolder, position: Int) {
@@ -220,15 +243,19 @@ class HorizontalCandidateComponent :
 
     /** Canonical adapter holding all candidates in display order (used directly in 1-row mode & by expanded window). */
     val adapter: HorizontalCandidateViewAdapter by lazy {
-        createRowAdapter().apply {
+        createRowAdapter(highlightFirstItem = true, isSecondaryRow = false).apply {
             onAppended = { start, more ->
                 if (isTwoRowActive) appendToTwoRows(start, more)
             }
         }
     }
 
-    private val bottomAdapter: HorizontalCandidateViewAdapter by lazy { createRowAdapter() }
-    private val topAdapter: HorizontalCandidateViewAdapter by lazy { createRowAdapter() }
+    private val bottomAdapter: HorizontalCandidateViewAdapter by lazy {
+        createRowAdapter(highlightFirstItem = true, isSecondaryRow = false)
+    }
+    private val topAdapter: HorizontalCandidateViewAdapter by lazy {
+        createRowAdapter(highlightFirstItem = false, isSecondaryRow = true)
+    }
 
     private fun refreshExpandedForTwoRows() {
         val totalLoaded = adapter.candidates.size
@@ -244,9 +271,11 @@ class HorizontalCandidateComponent :
             refreshExpanded(totalLoaded)
             return
         }
-        val bNext = if (bLast >= 0) bLast * 2 + 2 else 0
-        val tNext = if (topAdapter.itemCount == 0) totalLoaded else if (tLast >= 0) tLast * 2 + 3 else 1
-        refreshExpanded(minOf(bNext, tNext).coerceIn(1, totalLoaded))
+        val bNextPos = if (bLast >= 0) bLast + 1 else 0
+        val tNextPos = if (tLast >= 0) tLast + 1 else 0
+        val bFirstUnseen = if (bNextPos < bottomAdapter.itemCount) bottomPosToGlobalIndex(bNextPos) else totalLoaded
+        val tFirstUnseen = if (tNextPos < topAdapter.itemCount) topPosToGlobalIndex(tNextPos) else totalLoaded
+        refreshExpanded(minOf(bFirstUnseen, tFirstUnseen).coerceIn(1, totalLoaded))
     }
 
     private val bottomLayoutManager: LinearLayoutManager by lazy {
@@ -266,10 +295,13 @@ class HorizontalCandidateComponent :
                     val extra = width - paddingLeft - paddingRight - used
                     if (extra > 0) {
                         stretched = true
+                        val baseAdd = extra / cnt
+                        val remainder = extra % cnt
                         for (i in 0 until cnt) {
                             val child = getChildAt(i)!!
+                            val add = baseAdd + if (i < remainder) 1 else 0
                             child.updateLayoutParams<RecyclerView.LayoutParams> {
-                                width = child.measuredWidth + extra / cnt
+                                width = child.measuredWidth + add
                             }
                         }
                         return
@@ -292,28 +324,33 @@ class HorizontalCandidateComponent :
 
     private fun syncTwoRowSlices() {
         val (words, origIds) = adapter.snapshotOrder()
-        val n = words.size
-        val bSize = (n + 1) / 2
-        val tSize = n / 2
-        val bWords = Array(bSize) { words[it * 2] }
-        val bIds = IntArray(bSize) { origIds[it * 2] }
-        val tWords = Array(tSize) { words[it * 2 + 1] }
-        val tIds = IntArray(tSize) { origIds[it * 2 + 1] }
-        bottomAdapter.textSizeSp = adapter.textSizeSp
-        topAdapter.textSizeSp = adapter.textSizeSp
-        bottomAdapter.updateSlice(bWords, bIds)
-        topAdapter.updateSlice(tWords, tIds)
+        val bWords = ArrayList<CandidateWord>((words.size + TWO_ROW_CANDIDATES_PER_ROW) / 2)
+        val bIds = ArrayList<Int>((words.size + TWO_ROW_CANDIDATES_PER_ROW) / 2)
+        val tWords = ArrayList<CandidateWord>(words.size / 2)
+        val tIds = ArrayList<Int>(words.size / 2)
+        for (i in words.indices) {
+            if (isBottomBlockIndex(i)) {
+                bWords.add(words[i]); bIds.add(origIds[i])
+            } else {
+                tWords.add(words[i]); tIds.add(origIds[i])
+            }
+        }
+        val primarySp = adapter.textSizeSp
+        bottomAdapter.textSizeSp = primarySp
+        topAdapter.textSizeSp = secondaryRowTextSize(primarySp)
+        bottomAdapter.updateSlice(bWords.toTypedArray(), bIds.toIntArray())
+        topAdapter.updateSlice(tWords.toTypedArray(), tIds.toIntArray())
     }
 
     private fun appendToTwoRows(start: Int, more: Array<CandidateWord>) {
         if (more.isEmpty()) return
-        val bWords = ArrayList<CandidateWord>((more.size + 1) / 2)
-        val bIds = ArrayList<Int>((more.size + 1) / 2)
-        val tWords = ArrayList<CandidateWord>((more.size + 1) / 2)
-        val tIds = ArrayList<Int>((more.size + 1) / 2)
+        val bWords = ArrayList<CandidateWord>(more.size)
+        val bIds = ArrayList<Int>(more.size)
+        val tWords = ArrayList<CandidateWord>(more.size)
+        val tIds = ArrayList<Int>(more.size)
         for (i in more.indices) {
             val idx = start + i
-            if (idx % 2 == 0) {
+            if (isBottomBlockIndex(idx)) {
                 bWords.add(more[i]); bIds.add(idx)
             } else {
                 tWords.add(more[i]); tIds.add(idx)
@@ -326,16 +363,16 @@ class HorizontalCandidateComponent :
     @Suppress("NotifyDataSetChanged")
     fun refreshLayoutStyle() {
         val wantTwoRow = twoRowCandidatesPref
-        val wantSize = candidateFontSizePref.toFloat()
-        val sizeChanged = adapter.textSizeSp != wantSize
-        adapter.textSizeSp = wantSize
-        bottomAdapter.textSizeSp = wantSize
-        topAdapter.textSizeSp = wantSize
+        val wantPrimarySize = candidateFontSizePref.toFloat()
+        val wantSecondarySize = secondaryRowTextSize(wantPrimarySize)
+        val sizeChanged = adapter.textSizeSp != wantPrimarySize
+        adapter.textSizeSp = wantPrimarySize
+        bottomAdapter.textSizeSp = wantPrimarySize
+        topAdapter.textSizeSp = wantSecondarySize
         val modeChanged = isTwoRowActive != wantTwoRow
         if (modeChanged) {
             isTwoRowActive = wantTwoRow
             topRecyclerView.visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
-            rowDividerView.visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
             bottomRecyclerView.adapter = if (isTwoRowActive) bottomAdapter else adapter
             if (isTwoRowActive) {
                 layoutMinWidth = twoRowSlotMinWidth(bottomRecyclerView.width)
@@ -358,24 +395,21 @@ class HorizontalCandidateComponent :
         }
     }
 
-    private val dividerDrawable by lazy {
-        ShapeDrawable(RectShape()).apply {
-            val intrinsicSize = max(1, context.dp(1))
-            intrinsicWidth = intrinsicSize
-            intrinsicHeight = intrinsicSize
-            paint.color = theme.dividerColor
-        }
-    }
+    private val itemGapPx by lazy { context.dp(CANDIDATE_ITEM_GAP_DP) }
 
     private fun twoRowSlotMinWidth(w: Int): Int {
-        if (w <= 0) return 0
-        return max(0, w / TWO_ROW_CANDIDATES_PER_ROW - dividerDrawable.intrinsicWidth)
+        val avail = w - bottomRecyclerView.paddingLeft - bottomRecyclerView.paddingRight
+        if (avail <= 0) return 0
+        val totalGaps = itemGapPx * (TWO_ROW_CANDIDATES_PER_ROW - 1)
+        return max(0, (avail - totalGaps) / TWO_ROW_CANDIDATES_PER_ROW)
     }
 
     private fun singleRowAutoMinWidth(w: Int, maxSpanCount: Int): Int {
-        if (w <= 0) return 0
-        val perSlot = w / maxSpanCount - dividerDrawable.intrinsicWidth
-        return if (T9Pinyin.active) perSlot else minOf(perSlot, view.dp(42))
+        val avail = w - bottomRecyclerView.paddingLeft - bottomRecyclerView.paddingRight
+        if (avail <= 0 || maxSpanCount <= 0) return 0
+        val totalGaps = itemGapPx * (maxSpanCount - 1)
+        val perSlot = max(0, (avail - totalGaps) / maxSpanCount)
+        return if (T9Pinyin.active) perSlot else minOf(perSlot, context.dp(42))
     }
 
     private fun updateSingleRowLayoutParams(candidateCount: Int) {
@@ -418,9 +452,11 @@ class HorizontalCandidateComponent :
     private val topRecyclerView: RecyclerView by lazy {
         RecyclerView(context).apply {
             itemAnimator = null
+            clipToPadding = false
+            setPaddingRelative(context.dp(6), 0, context.dp(4), 0)
             adapter = topAdapter
             layoutManager = topLayoutManager
-            addItemDecoration(CandidateDividerDecoration(dividerDrawable))
+            addItemDecoration(CandidateDividerDecoration(itemGapPx))
             addOnScrollListener(scrollLoader)
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
@@ -431,13 +467,6 @@ class HorizontalCandidateComponent :
                 }
             })
             org.fcitx.fcitx5.android.input.glass.Glass.attachScrollInvalidator(this, theme)
-            visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
-        }
-    }
-
-    private val rowDividerView: View by lazy {
-        View(context).apply {
-            setBackgroundColor(theme.dividerColor)
             visibility = if (isTwoRowActive) View.VISIBLE else View.GONE
         }
     }
@@ -462,9 +491,11 @@ class HorizontalCandidateComponent :
         }.apply {
             id = R.id.candidate_view
             itemAnimator = null
+            clipToPadding = false
+            setPaddingRelative(context.dp(6), 0, context.dp(4), 0)
             adapter = if (isTwoRowActive) bottomAdapter else this@HorizontalCandidateComponent.adapter
             layoutManager = bottomLayoutManager
-            addItemDecoration(CandidateDividerDecoration(dividerDrawable))
+            addItemDecoration(CandidateDividerDecoration(itemGapPx))
             addOnScrollListener(scrollLoader)
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
@@ -483,18 +514,13 @@ class HorizontalCandidateComponent :
             orientation = LinearLayout.VERTICAL
             addView(
                 topRecyclerView,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            )
-            addView(
-                rowDividerView,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, max(1, context.dp(1))).apply {
-                    marginStart = context.dp(6)
-                    marginEnd = context.dp(6)
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.46f).apply {
+                    bottomMargin = context.dp(TWO_ROW_VERTICAL_GAP_DP)
                 }
             )
             addView(
                 bottomRecyclerView,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.54f)
             )
         }
     }
