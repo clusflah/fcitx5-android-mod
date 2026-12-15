@@ -380,7 +380,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val candidateFontSize = int(
             R.string.candidate_font_size,
             "candidate_font_size",
-            16,
+            18,
             12,
             24,
             "sp"

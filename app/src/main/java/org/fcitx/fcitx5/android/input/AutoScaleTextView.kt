@@ -9,6 +9,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.util.AttributeSet
 import android.view.Gravity
 import android.widget.TextView
@@ -62,6 +63,18 @@ class AutoScaleTextView @JvmOverloads constructor(
             requestLayout()
             invalidate()
         }
+    }
+
+    override fun setTextSize(unit: Int, size: Float) {
+        needsMeasureText = true
+        needsCalculateTransform = true
+        super.setTextSize(unit, size)
+    }
+
+    override fun setTypeface(tf: Typeface?) {
+        needsMeasureText = true
+        needsCalculateTransform = true
+        super.setTypeface(tf)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

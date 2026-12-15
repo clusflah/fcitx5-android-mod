@@ -36,7 +36,7 @@ open class HorizontalCandidateViewAdapter(
     var total = -1
         private set
 
-    var textSizeSp: Float = 16f
+    var textSizeSp: Float = 18f
 
     var onAppended: ((start: Int, more: Array<CandidateWord>) -> Unit)? = null
 
