@@ -45,23 +45,23 @@ fun ImageKeyView.showLanguage(ime: InputMethodEntry) {
 }
 
 /**
- * Tap ",", swipe "." (both converted by the input method, e.g. to ，。), long press for more.
+ * Tap ".", swipe "," (both converted by the input method, e.g. to 。，), long press for "," and more.
  * The labels follow the punctuation conversion (TextKeyboard.updatePunctuationKeys).
  */
 class CommaPeriodKey(percentWidth: Float = 0.1f, variant: Variant = Variant.Normal) : KeyDef(
     Appearance.AltText(
-        displayText = ",",
-        altText = ".",
+        displayText = ".",
+        altText = ",",
         textSize = 23f,
         percentWidth = percentWidth,
         variant = variant
     ),
     setOf(
-        Behavior.Press(KeyAction.FcitxKeyAction(",")),
-        Behavior.Swipe(KeyAction.FcitxKeyAction("."))
+        Behavior.Press(KeyAction.FcitxKeyAction(".")),
+        Behavior.Swipe(KeyAction.FcitxKeyAction(","))
     ),
     arrayOf(
-        Popup.AltPreview(",", "."),
+        Popup.AltPreview(".", ","),
         Popup.Keyboard.Preset(PRESET)
     )
 ) {
