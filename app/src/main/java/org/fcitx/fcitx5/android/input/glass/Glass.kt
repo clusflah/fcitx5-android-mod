@@ -534,11 +534,15 @@ object Glass {
         extraOpacityBoost: Float = 0.08f,
         pressMorph: Boolean = false,
         scaleViewOnPress: Boolean = false,
-        crossBlurAlpha: Float = 0.70f
+        crossBlurAlpha: Float = 0.90f
     ): Drawable? {
         val style = GlassStyle.resolve(theme)
         if (!style.enabled || !style.targetPanels) return null
-        val surfaceAlpha = if (GlassDialogFrame.isCrossBlurActive) crossBlurAlpha else 1f
+        val surfaceAlpha = if (GlassDialogFrame.isSeeThroughDialogActive(style)) {
+            crossBlurAlpha.coerceIn(0.84f, 1f)
+        } else {
+            1f
+        }
         return GlassDrawable(
             hostView = view,
             theme = theme,

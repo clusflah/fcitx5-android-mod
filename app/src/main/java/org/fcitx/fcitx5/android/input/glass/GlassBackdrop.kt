@@ -183,7 +183,15 @@ class GlassBackdrop(
                     else (hsl[2] + (1f - hsl[2]) * 0.35f).coerceAtMost(0.88f)
                     rgb = ColorUtils.HSLToColor(hsl) and 0x00ffffff
                 } else {
-                    val pole = if (textLum < 0.45f) 0xffffffff.toInt() else 0xff10141e.toInt()
+                    val lightContrast = contrastRatio(1.0f, textLum)
+                    val darkContrast = contrastRatio(0.006f, textLum)
+                    val pole = if (theme.isDark && darkContrast >= lightContrast * 0.85f) {
+                        0xff10141e.toInt()
+                    } else if (textLum < 0.45f) {
+                        0xffffffff.toInt()
+                    } else {
+                        0xff10141e.toInt()
+                    }
                     rgb = ColorUtils.blendARGB(rgb or (0xff shl 24), pole, 0.25f) and 0x00ffffff
                 }
             }

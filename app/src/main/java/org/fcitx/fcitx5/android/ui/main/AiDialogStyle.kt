@@ -86,11 +86,18 @@ object AiDialogStyle {
                         bkgColor = t.keyBackgroundColor,
                         textColor = t.keyTextColor,
                         refractionScale = 1f,
-                        extraOpacityBoost = 0.08f,
+                        extraOpacityBoost = 0.16f,
                         pressMorph = true,
                         scaleViewOnPress = true,
-                        crossBlurAlpha = 0.68f
+                        crossBlurAlpha = 0.90f
                     ) ?: root.rounded(t.keyBackgroundColor)
+                    if ((root.layoutParams?.height ?: 0) <= 0) {
+                        root.minimumHeight = root.dp(40)
+                        (root.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+                            it.setMargins(0, root.dp(4), 0, root.dp(4))
+                            root.layoutParams = it
+                        }
+                    }
                     root.setPadding(root.dp(12), 0, root.dp(12), 0)
                     root.setPopupBackgroundDrawable(GradientDrawable().apply {
                         cornerRadius = root.dp(12f)
@@ -133,9 +140,9 @@ object AiDialogStyle {
                     bkgColor = t.keyBackgroundColor,
                     textColor = t.keyTextColor,
                     refractionScale = 0.7f,
-                    extraOpacityBoost = 0.16f,
+                    extraOpacityBoost = 0.24f,
                     pressMorph = false,
-                    crossBlurAlpha = 0.74f
+                    crossBlurAlpha = 0.94f
                 ) ?: root.rounded(t.keyBackgroundColor, root.dp(12f))
                 root.setPadding(root.dp(12), root.dp(8), root.dp(12), root.dp(8))
                 root.textSize = 15f
@@ -175,7 +182,10 @@ object AiDialogStyle {
         val t = theme
         d.window?.let { styleWindow(it, isAlert = true) }
         d.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.let { title(it) }
-        d.findViewById<TextView>(android.R.id.message)?.setTextColor(t.keyTextColor)
+        d.findViewById<TextView>(android.R.id.message)?.let {
+            it.setTextColor(t.keyTextColor)
+            if (Glass.isDialogGlassActive(t)) Glass.applyKeyTextShadow(it, t)
+        }
         d.findViewById<View>(androidx.appcompat.R.id.scrollView)?.let {
             GlassDialogFrame.attachScrollRefractionInvalidator(it, t)
         }
@@ -225,7 +235,12 @@ object AiDialogStyle {
         object : ArrayAdapter<T>(ctx, layout, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 super.getView(position, convertView, parent).also {
-                    if (enabled) (it as? TextView)?.setTextColor(theme.keyTextColor)
+                    if (enabled) {
+                        (it as? TextView)?.let { tv ->
+                            tv.setTextColor(theme.keyTextColor)
+                            if (Glass.isDialogGlassActive(theme)) Glass.applyKeyTextShadow(tv, theme)
+                        }
+                    }
                 }
         }
 
@@ -246,16 +261,18 @@ object AiDialogStyle {
             bkgColor = if (primary) ThemePresetMod.JADE else t.keyBackgroundColor,
             textColor = if (primary) 0xffffffff.toInt() else t.keyTextColor,
             refractionScale = if (primary) 1.25f else 1.05f,
-            extraOpacityBoost = if (primary) 0.26f else 0.08f,
+            extraOpacityBoost = if (primary) 0.28f else 0.16f,
             pressMorph = true,
             scaleViewOnPress = true,
-            crossBlurAlpha = if (primary) 0.86f else 0.68f
+            crossBlurAlpha = if (primary) 0.96f else 0.90f
         )
         b.background = glassBg ?: b.rounded(if (primary) ThemePresetMod.JADE else t.keyBackgroundColor)
         b.foreground = if (glassBg != null) null else pressHighlightDrawable(t.keyPressHighlightColor)
         b.setTextColor(if (primary) 0xffffffff.toInt() else t.keyTextColor)
         if (glassBg != null && primary) {
             b.setShadowLayer(2f, 0f, 1f, 0x44000000)
+        } else if (glassBg != null && Glass.style(t).seeThrough) {
+            Glass.applyKeyTextShadow(b, t)
         } else {
             b.setShadowLayer(0f, 0f, 0f, 0)
         }
@@ -288,18 +305,23 @@ object AiDialogStyle {
             view = b,
             theme = t,
             radius = b.dp(11f),
-            bkgColor = if (selected) t.keyBackgroundColor else t.altKeyBackgroundColor.withAlpha(0x80),
+            bkgColor = if (selected) t.keyBackgroundColor else t.altKeyBackgroundColor.withAlpha(0xB8),
             textColor = if (selected) ThemePresetMod.JADE else t.altKeyTextColor,
-            refractionScale = if (selected) 1.2f else 0.85f,
-            extraOpacityBoost = if (selected) 0.24f else -0.10f,
+            refractionScale = if (selected) 1.2f else 0.92f,
+            extraOpacityBoost = if (selected) 0.24f else 0.06f,
             pressMorph = true,
             scaleViewOnPress = true,
-            crossBlurAlpha = if (selected) 0.84f else 0.46f
+            crossBlurAlpha = if (selected) 0.94f else 0.86f
         )
         b.background = glassBg ?: b.rounded(if (selected) t.keyBackgroundColor else t.altKeyBackgroundColor.withAlpha(0x80))
         b.foreground = if (glassBg != null) null else pressHighlightDrawable(t.keyPressHighlightColor)
         b.setTextColor(if (selected) ThemePresetMod.JADE else t.altKeyTextColor)
         b.typeface = if (selected && glassBg != null) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        if (glassBg != null && !selected && Glass.style(t).seeThrough) {
+            Glass.applyKeyTextShadow(b, t)
+        } else {
+            b.setShadowLayer(0f, 0f, 0f, 0)
+        }
     }
 
     /** the model picker and ⚙ in the top right corner: small, quiet */
@@ -309,14 +331,19 @@ object AiDialogStyle {
             view = spinner,
             theme = t,
             radius = spinner.dp(15f),
-            bkgColor = t.altKeyBackgroundColor.withAlpha(0x80),
+            bkgColor = t.altKeyBackgroundColor.withAlpha(0xB0),
             textColor = t.altKeyTextColor,
             refractionScale = 0.95f,
-            extraOpacityBoost = -0.02f,
+            extraOpacityBoost = 0.06f,
             pressMorph = true,
             scaleViewOnPress = true,
-            crossBlurAlpha = 0.56f
+            crossBlurAlpha = 0.88f
         ) ?: spinner.rounded(t.altKeyBackgroundColor.withAlpha(0x80), spinner.dp(15f))
+        spinner.minimumHeight = 0
+        (spinner.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            it.setMargins(0, 0, 0, 0)
+            spinner.layoutParams = it
+        }
         spinner.setPadding(spinner.dp(10), 0, spinner.dp(10), 0)
         spinner.setPopupBackgroundDrawable(GradientDrawable().apply {
             cornerRadius = spinner.dp(12f)
@@ -357,17 +384,22 @@ object AiDialogStyle {
             view = settings,
             theme = t,
             radius = settings.dp(15f),
-            bkgColor = t.altKeyBackgroundColor.withAlpha(0x80),
+            bkgColor = t.altKeyBackgroundColor.withAlpha(0xB0),
             textColor = t.altKeyTextColor,
             refractionScale = 0.95f,
-            extraOpacityBoost = -0.02f,
+            extraOpacityBoost = 0.06f,
             pressMorph = true,
             scaleViewOnPress = true,
-            crossBlurAlpha = 0.56f
+            crossBlurAlpha = 0.88f
         )
         settings.background = glassSettingsBg ?: settings.rounded(t.altKeyBackgroundColor.withAlpha(0x80), settings.dp(15f))
         if (glassSettingsBg != null) settings.foreground = null
         settings.setTextColor(t.altKeyTextColor)
+        if (glassSettingsBg != null && Glass.style(t).seeThrough) {
+            Glass.applyKeyTextShadow(settings, t)
+        } else {
+            settings.setShadowLayer(0f, 0f, 0f, 0)
+        }
         (settings.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
             it.setMargins(settings.dp(6), 0, 0, 0)
             settings.layoutParams = it
