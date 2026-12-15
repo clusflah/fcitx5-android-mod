@@ -124,7 +124,7 @@ class CommonPhraseActivity : AppCompatActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-            .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+            .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     private fun phraseMenu(p: CommonPhrase) {
@@ -142,7 +142,7 @@ class CommonPhraseActivity : AppCompatActivity() {
                 3 -> CommonPhraseManager.deletePhrase(this, p.id)
             }
             refresh()
-        }.show().also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+        }.show().also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     private fun nameDialog(title: Int, initial: String, onOk: (String) -> Unit) {
@@ -153,7 +153,7 @@ class CommonPhraseActivity : AppCompatActivity() {
                 et.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onOk); refresh()
             }
             .setNegativeButton(android.R.string.cancel, null).show()
-            .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+            .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     private fun groupMenu() {
@@ -177,10 +177,10 @@ class CommonPhraseActivity : AppCompatActivity() {
                         CommonPhraseManager.deleteGroup(this, g.id); groupId = null; refresh()
                     }
                     .setNegativeButton(android.R.string.cancel, null).show()
-                    .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+                    .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
             }
             refresh()
-        }.show().also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+        }.show().also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

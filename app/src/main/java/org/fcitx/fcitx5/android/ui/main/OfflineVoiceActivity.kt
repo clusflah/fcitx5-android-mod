@@ -183,7 +183,7 @@ class VoiceModelFragment : ManagedPreferenceFragment(AppPrefs.getInstance().voic
             .setAdapter(AiDialogStyle.textAdapter(ctx, android.R.layout.simple_list_item_1, actions.map { it.first }.toMutableList())) { _, which -> actions[which].second() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-            .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+            .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     private fun download(m: OfflineVoice.Model) {
@@ -205,7 +205,7 @@ class VoiceModelFragment : ManagedPreferenceFragment(AppPrefs.getInstance().voic
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-            .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+            .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     private fun confirmDelete(m: OfflineVoice.Model) {
@@ -215,7 +215,7 @@ class VoiceModelFragment : ManagedPreferenceFragment(AppPrefs.getInstance().voic
             .setPositiveButton(android.R.string.ok) { _, _ -> OfflineVoice.delete(ctx, m); refresh() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-            .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+            .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     // ---------- online engines ----------
@@ -249,7 +249,7 @@ class VoiceModelFragment : ManagedPreferenceFragment(AppPrefs.getInstance().voic
             .setNeutralButton("仅保存") { _, _ -> save(); refresh() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-            .also { if (org.fcitx.fcitx5.android.input.glass.Glass.isDialogGlassActive()) AiDialogStyle.alert(it) }
+            .also { if (AiDialogStyle.enabled) AiDialogStyle.alert(it) }
     }
 
     // ---------- state ----------

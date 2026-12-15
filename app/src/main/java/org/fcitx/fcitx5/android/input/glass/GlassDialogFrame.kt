@@ -38,6 +38,9 @@ object GlassDialogFrame {
     val isCrossBlurActive: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && GlassCapabilities.isCrossWindowBlurEnabled
 
+    fun isSeeThroughDialogActive(style: GlassStyle): Boolean =
+        style.seeThrough && isCrossBlurActive && !style.highContrast
+
     fun applyToWindow(
         window: Window,
         theme: Theme,
@@ -53,19 +56,13 @@ object GlassDialogFrame {
         window.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
         window.setFormat(PixelFormat.TRANSLUCENT)
 
-        val crossBlur = isCrossBlurActive
-        if (crossBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val blurPx = ctx.dp((style.blurRadiusDp * 1.5f).toInt().coerceIn(24, 56))
-            runCatching {
-                window.setBackgroundBlurRadius(blurPx)
-            }
-        }
+        val useCrossBlur = isSeeThroughDialogActive(style)
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.attributes = window.attributes.apply {
-            dimAmount = if (crossBlur) {
-                if (theme.isDark) 0.28f else 0.16f
-            } else {
-                if (theme.isDark) 0.45f else 0.30f
+            dimAmount = when {
+                style.highContrast -> if (theme.isDark) 0.55f else 0.38f
+                useCrossBlur -> if (theme.isDark) 0.42f else 0.28f
+                else -> if (theme.isDark) 0.46f else 0.32f
             }
         }
 
@@ -91,12 +88,28 @@ object GlassDialogFrame {
             backdrop = backdrop,
             sourceDrawable = sourceDrawable,
             cornerRadius = cornerRadius,
-            crossBlur = crossBlur,
+            useCrossBlur = useCrossBlur,
             hasCustomPhoto = hasCustomPhoto,
             density = ctx.resources.displayMetrics.density
         )
         window.setBackgroundDrawable(windowDrawable)
         window.setElevation(ctx.dp(16f))
+
+        // Apply cross-window blur AFTER setting window background and re-apply after attach
+        // so PhoneWindow binds BackgroundBlurDrawable reliably on API 31+; disable otherwise.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurPx = if (useCrossBlur) {
+                ctx.dp((style.blurRadiusDp * 1.5f).toInt().coerceIn(28, 60))
+            } else 0
+            runCatching { window.setBackgroundBlurRadius(blurPx) }
+            if (blurPx > 0) {
+                decorView.post {
+                    if (decorView.isAttachedToWindow) {
+                        runCatching { window.setBackgroundBlurRadius(blurPx) }
+                    }
+                }
+            }
+        }
 
         decorView.outlineProvider = ViewOutlineProvider.BACKGROUND
         decorView.clipToOutline = true
@@ -173,7 +186,7 @@ object GlassDialogFrame {
         private val backdrop: GlassBackdrop,
         private val sourceDrawable: Drawable,
         private val cornerRadius: Float,
-        private val crossBlur: Boolean,
+        private val useCrossBlur: Boolean,
         private val hasCustomPhoto: Boolean,
         private val density: Float
     ) : Drawable() {
@@ -278,10 +291,10 @@ object GlassDialogFrame {
             val bmp = backdrop.blurredBitmap
             if (bmp != null && !bmp.isRecycled) {
                 val backdropAlpha = when {
-                    !crossBlur -> 0xF2
-                    style.seeThrough -> 0x3A
-                    hasCustomPhoto -> 0xDC
-                    else -> 0x7C
+                    style.highContrast -> 0xFF
+                    useCrossBlur -> 0x99
+                    hasCustomPhoto -> 0xFF
+                    else -> 0xFF
                 }
                 bitmapPaint.alpha = backdropAlpha
                 bitmapMatrix.reset()
@@ -297,9 +310,22 @@ object GlassDialogFrame {
             val basePole = if (theme.isDark) 0xff121826.toInt() else 0xfff0f5fc.toInt()
             val veilRgb = ColorUtils.blendARGB(theme.keyboardColor or (0xff shl 24), basePole, 0.55f) and 0x00ffffff
             val veilFloatAlpha = when {
-                !crossBlur -> (0.28f + style.tintOpacity * 0.25f).coerceIn(0.24f, 0.55f)
-                style.seeThrough -> (if (theme.isDark) 0.48f else 0.52f)
-                else -> (if (theme.isDark) 0.46f else 0.48f)
+                style.highContrast -> 0.78f
+                useCrossBlur -> if (theme.isDark) {
+                    (0.74f + (style.tintOpacity - 0.55f) * 0.20f).coerceIn(0.72f, 0.88f)
+                } else {
+                    (0.76f + (style.tintOpacity - 0.45f) * 0.20f).coerceIn(0.74f, 0.88f)
+                }
+                hasCustomPhoto -> if (theme.isDark) {
+                    (0.38f + style.tintOpacity * 0.24f).coerceIn(0.38f, 0.64f)
+                } else {
+                    (0.36f + style.tintOpacity * 0.24f).coerceIn(0.36f, 0.62f)
+                }
+                else -> if (theme.isDark) {
+                    (0.40f + style.tintOpacity * 0.22f).coerceIn(0.40f, 0.62f)
+                } else {
+                    (0.42f + style.tintOpacity * 0.22f).coerceIn(0.42f, 0.64f)
+                }
             }
             val veilAlpha = (veilFloatAlpha * 255f).roundToInt().coerceIn(0, 255)
             veilPaint.color = (veilAlpha shl 24) or veilRgb
@@ -324,7 +350,11 @@ object GlassDialogFrame {
         override fun getOutline(outline: Outline) {
             if (!bounds.isEmpty) {
                 outline.setRoundRect(bounds, cornerRadius)
-                outline.alpha = 0.36f
+                outline.alpha = when {
+                    style.highContrast -> 0.60f
+                    useCrossBlur -> 0.42f
+                    else -> 0.56f
+                }
             }
         }
 
