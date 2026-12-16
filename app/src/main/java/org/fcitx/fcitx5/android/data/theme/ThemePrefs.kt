@@ -94,16 +94,20 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
     val clipboardEntryRadius =
         int(R.string.clipboard_entry_radius, "clipboard_entry_radius", 14, 0, 48, "dp") // mod: was 2
 
+    /** mod: soften 26-key & T9 letter labels and sub-labels so candidates stay the visual focus */
+    val dimKeyLetters = switch(R.string.dim_key_letters, "dim_key_letters", true)
+
     enum class PunctuationPosition(override val stringRes: Int) : ManagedPreferenceEnum {
         None(R.string.punctuation_pos_none),
         Bottom(R.string.punctuation_pos_bottom),
-        TopRight(R.string.punctuation_pos_top_right);
+        TopRight(R.string.punctuation_pos_top_right),
+        TopCenter(R.string.punctuation_pos_top_center); // mod
     }
 
     val punctuationPosition = enumList(
         R.string.punctuation_position,
         "punctuation_position",
-        PunctuationPosition.TopRight // mod: was Bottom
+        PunctuationPosition.TopCenter // mod: was Bottom
     )
 
     enum class NavbarBackground(override val stringRes: Int) : ManagedPreferenceEnum {
