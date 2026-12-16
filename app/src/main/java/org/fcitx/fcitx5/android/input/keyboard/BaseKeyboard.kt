@@ -160,6 +160,8 @@ abstract class BaseKeyboard(
                 is ReturnKey -> InputFeedbacks.SoundEffect.Return
                 else -> InputFeedbacks.SoundEffect.Standard
             }
+            // mod: soften letter & sub-label display without touching upstream KeyDefPreset
+            KeyLabelStyle.apply(this, def, theme)
             if (def is SpaceKey) {
                 spaceKeys.add(this)
                 // mod: 🎤 hint for hold-space voice input

@@ -20,6 +20,7 @@ import androidx.viewpager2.widget.ViewPager2
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.data.theme.ThemeManager
+import kotlin.math.roundToInt
 
 object Glass {
 
@@ -318,15 +319,18 @@ object Glass {
      * Adds a subtle soft shadow to labels when Liquid Glass is active to guarantee readability
      * against arbitrary or translucent floating backgrounds (§3.5).
      */
-    fun applyKeyTextShadow(textView: TextView, theme: Theme) {
+    fun applyKeyTextShadow(textView: TextView, theme: Theme, alphaScale: Float = 1f) {
         val style = GlassStyle.resolve(theme)
         if (!style.enabled) return
         val strong = style.seeThrough || style.tintOpacity < 0.65f
-        val shadowColor = if (theme.isDark) {
+        val baseShadowColor = if (theme.isDark) {
             if (strong) 0xb0000000.toInt() else 0x8c000000.toInt()
         } else {
             if (strong) 0xb0ffffff.toInt() else 0x88ffffff.toInt()
         }
+        val scale = alphaScale.coerceIn(0.35f, 1f)
+        val scaledAlpha = (Color.alpha(baseShadowColor) * scale).roundToInt().coerceIn(0, 255)
+        val shadowColor = (baseShadowColor and 0x00ffffff) or (scaledAlpha shl 24)
         textView.setShadowLayer(if (strong) 2.8f else 2.3f, 0f, if (theme.isDark) 0.8f else 0.5f, shadowColor)
     }
 
@@ -336,12 +340,15 @@ object Glass {
      */
     fun applyFloatingTextContrast(view: View, theme: Theme, translucent: Boolean) {
         if (view is TextView) {
+            val alphaScale = (Color.alpha(view.currentTextColor) / 255f).coerceIn(0.35f, 1f)
             if (translucent) {
                 val isLightText = GlassBackdrop.fastLuminance(view.currentTextColor) > 0.45f
-                val halo = if (isLightText) 0xbe000000.toInt() else 0xbeffffff.toInt()
+                val baseHalo = if (isLightText) 0xbe000000.toInt() else 0xbeffffff.toInt()
+                val scaledAlpha = (Color.alpha(baseHalo) * alphaScale).roundToInt().coerceIn(0, 255)
+                val halo = (baseHalo and 0x00ffffff) or (scaledAlpha shl 24)
                 view.setShadowLayer(3.0f, 0f, if (isLightText) 0.8f else 0.4f, halo)
             } else if (isActive(theme)) {
-                applyKeyTextShadow(view, theme)
+                applyKeyTextShadow(view, theme, alphaScale)
             } else {
                 view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             }

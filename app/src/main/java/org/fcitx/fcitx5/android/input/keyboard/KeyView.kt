@@ -316,7 +316,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         isFocusable = false
         // TODO hardcoded alt text size
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.666667f)
-        setTypeface(typeface, Typeface.BOLD)
+        setTypeface(typeface, Typeface.NORMAL)
         text = def.altText
         org.fcitx.fcitx5.android.input.glass.Glass.applyKeyTextShadow(this, theme)
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
@@ -339,6 +339,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
             // reset
             topMargin = 0
+            bottomMargin = 0
             bottomToTop = unset
             // set
             topToTop = parentId
@@ -355,10 +356,33 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         }
     }
 
+    private fun applyTopCenterAltTextPosition() {
+        mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            bottomToTop = unset
+            // set
+            topToTop = parentId
+            bottomToBottom = parentId
+            topMargin = vMargin + dp(8)
+            bottomMargin = vMargin
+        }
+        altText.visibility = View.VISIBLE
+        altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            // reset
+            bottomToBottom = unset; bottomMargin = 0
+            rightMargin = 0
+            // set
+            topToTop = parentId; topMargin = vMargin + dp(1)
+            leftToLeft = parentId
+            rightToRight = parentId
+        }
+    }
+
     private fun applyBottomAltTextPosition() {
         mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
             // reset
             bottomToBottom = unset
+            bottomMargin = 0
             // set
             topToTop = parentId; topMargin = vMargin
             bottomToTop = altText.existingOrNewId
@@ -379,6 +403,7 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
         mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
             // reset
             topMargin = 0
+            bottomMargin = 0
             bottomToTop = unset
             // set
             topToTop = parentId
@@ -394,12 +419,17 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
                 else -> applyBottomAltTextPosition()
             }
             PunctuationPosition.TopRight -> applyTopRightAltTextPosition()
+            PunctuationPosition.TopCenter -> when (orientation) {
+                Configuration.ORIENTATION_LANDSCAPE -> applyTopRightAltTextPosition()
+                else -> applyTopCenterAltTextPosition()
+            }
             PunctuationPosition.None -> applyNoAltTextPosition()
         }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
-        if (ThemeManager.prefs.punctuationPosition.getValue() == PunctuationPosition.TopRight) {
+        val pos = ThemeManager.prefs.punctuationPosition.getValue()
+        if (pos == PunctuationPosition.TopRight || pos == PunctuationPosition.None) {
             return
         }
         applyLayout(newConfig.orientation)
