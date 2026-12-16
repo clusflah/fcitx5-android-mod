@@ -8,7 +8,6 @@ package org.fcitx.fcitx5.android.input.keyboard
 
 import android.graphics.Color
 import android.graphics.Typeface
-import android.os.Build
 import android.util.TypedValue
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
@@ -21,11 +20,10 @@ import kotlin.math.roundToInt
 
 object KeyLabelStyle {
 
-    private const val ALPHABET_DIM_SIZE_DP = 19.5f
-    private const val T9_LETTER_DIM_SIZE_DP = 19.0f
+    private const val ALPHABET_REFINED_SIZE_DP = 20.5f
+    private const val T9_LETTER_REFINED_SIZE_DP = 19.5f
     private const val ALT_TEXT_DIM_SIZE_DP = 9.5f
     private const val ALT_TEXT_CLEAR_SIZE_DP = 10.0f
-    private const val LIGHT_FONT_WEIGHT = 300
 
     private enum class SurfaceTier {
         StandardLight,
@@ -34,12 +32,6 @@ object KeyLabelStyle {
         GlassDark,
         CustomBackground
     }
-
-    @Volatile
-    private var cachedBaseTypeface: Typeface? = null
-
-    @Volatile
-    private var cachedLightTypeface: Typeface? = null
 
     /**
      * Applies letter and sub-label visual styling based on the exact [KeyDef] subclass so
@@ -52,7 +44,7 @@ object KeyLabelStyle {
             is AlphabetKey, is AlphabetDigitKey -> {
                 val altView = view as? AltTextKeyView ?: return
                 if (dimEnabled) {
-                    applyMainLetterDim(altView, theme, ALPHABET_DIM_SIZE_DP, mainAlphaRatio(tier))
+                    applyMainLetterStyle(altView, theme, ALPHABET_REFINED_SIZE_DP)
                 }
                 applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
             }
@@ -70,32 +62,29 @@ object KeyLabelStyle {
                 if (!dimEnabled) return
                 val textView = view as? TextKeyView ?: return
                 val label = (def.appearance as? KeyDef.Appearance.Text)?.displayText ?: return
-                // Only soften pure letter-group keys ("ABC".."WXYZ"); keep "@#" crisp.
+                // Only refine pure letter-group keys ("ABC".."WXYZ"); keep "@#" crisp.
                 if (label.isNotEmpty() && label.all(Char::isLetter)) {
-                    applyMainLetterDim(textView, theme, T9_LETTER_DIM_SIZE_DP, t9AlphaRatio(tier))
+                    applyMainLetterStyle(textView, theme, T9_LETTER_REFINED_SIZE_DP)
                 }
             }
         }
     }
 
-    private fun applyMainLetterDim(
+    private fun applyMainLetterStyle(
         view: TextKeyView,
         theme: Theme,
-        textSizeDp: Float,
-        alphaRatio: Float
+        textSizeDp: Float
     ) {
         val main = view.mainText
         main.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSizeDp)
-        // Assign directly to TextView.typeface (single-arg) so light weight is not reset to 400.
-        main.typeface = lightTypeface(main.typeface)
+        main.typeface = Typeface.DEFAULT
         val baseColor = when (view.def.variant) {
             Variant.Normal -> theme.keyTextColor
             Variant.AltForeground, Variant.Alternative -> theme.altKeyTextColor
             Variant.Accent -> theme.accentKeyTextColor
         }
-        main.setTextColor(scaleAlpha(baseColor, alphaRatio))
-        // Update glass shadow AFTER setTextColor so shadow intensity matches dimmed strokes.
-        Glass.applyKeyTextShadow(main, theme, alphaRatio)
+        main.setTextColor(baseColor)
+        Glass.applyKeyTextShadow(main, theme, 1f)
     }
 
     private fun applySubLabelStyle(
@@ -133,22 +122,6 @@ object KeyLabelStyle {
         else -> SurfaceTier.StandardLight
     }
 
-    private fun mainAlphaRatio(tier: SurfaceTier): Float = when (tier) {
-        SurfaceTier.StandardLight -> 0.70f
-        SurfaceTier.StandardDark -> 0.74f
-        SurfaceTier.GlassLight -> 0.78f
-        SurfaceTier.GlassDark -> 0.80f
-        SurfaceTier.CustomBackground -> 0.80f
-    }
-
-    private fun t9AlphaRatio(tier: SurfaceTier): Float = when (tier) {
-        SurfaceTier.StandardLight -> 0.78f
-        SurfaceTier.StandardDark -> 0.80f
-        SurfaceTier.GlassLight -> 0.84f
-        SurfaceTier.GlassDark -> 0.84f
-        SurfaceTier.CustomBackground -> 0.84f
-    }
-
     private fun altAlphaRatio(tier: SurfaceTier): Float = when (tier) {
         SurfaceTier.StandardLight -> 0.42f
         SurfaceTier.StandardDark -> 0.46f
@@ -169,20 +142,5 @@ object KeyLabelStyle {
     private fun scaleAlpha(@ColorInt color: Int, ratio: Float): Int {
         val alpha = (Color.alpha(color) * ratio).roundToInt().coerceIn(0, 255)
         return ColorUtils.setAlphaComponent(color, alpha)
-    }
-
-    private fun lightTypeface(base: Typeface?): Typeface {
-        val targetBase = base ?: Typeface.DEFAULT
-        if (cachedBaseTypeface === targetBase) {
-            cachedLightTypeface?.let { return it }
-        }
-        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            Typeface.create(targetBase, LIGHT_FONT_WEIGHT, false)
-        } else {
-            Typeface.create("sans-serif-light", Typeface.NORMAL) ?: Typeface.DEFAULT
-        }
-        cachedBaseTypeface = targetBase
-        cachedLightTypeface = resolved
-        return resolved
     }
 }
