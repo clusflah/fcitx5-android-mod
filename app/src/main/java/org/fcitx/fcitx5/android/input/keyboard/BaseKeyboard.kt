@@ -164,8 +164,8 @@ abstract class BaseKeyboard(
             KeyLabelStyle.apply(this, def, theme)
             if (def is SpaceKey) {
                 spaceKeys.add(this)
-                // mod: 🎤 hint for hold-space voice input
-                (this as? TextKeyView)?.let { SpaceVoiceIcon.attach(it, theme, centered = this@BaseKeyboard !is TextKeyboard) }
+                // mod: 🎤 hint for hold-space voice input, centered on the blank space bar
+                (this as? TextKeyView)?.let { SpaceVoiceIcon.attach(it, theme, centered = true) }
                 swipeEnabled = spaceSwipeMoveCursor.getValue()
                 swipeRepeatEnabled = true
                 swipeThresholdX = selectionSwipeThreshold

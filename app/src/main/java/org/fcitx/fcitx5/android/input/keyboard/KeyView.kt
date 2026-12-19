@@ -359,12 +359,12 @@ class AltTextKeyView(ctx: Context, theme: Theme, def: KeyDef.Appearance.AltText)
     private fun applyTopCenterAltTextPosition() {
         mainText.updateLayoutParams<ConstraintLayout.LayoutParams> {
             // reset
+            topMargin = 0
+            bottomMargin = 0
             bottomToTop = unset
-            // set
+            // set: keep main letter centered inside the key box
             topToTop = parentId
             bottomToBottom = parentId
-            topMargin = vMargin + dp(8)
-            bottomMargin = vMargin
         }
         altText.visibility = View.VISIBLE
         altText.updateLayoutParams<ConstraintLayout.LayoutParams> {
