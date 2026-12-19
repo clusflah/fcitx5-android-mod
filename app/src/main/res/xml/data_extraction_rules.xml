@@ -13,6 +13,12 @@
         <exclude
             domain="file"
             path="README.md" />
+        <exclude
+            domain="sharedpref"
+            path="ai_assist.xml" />
+        <exclude
+            domain="database"
+            path="." />
     </cloud-backup>
     <device-transfer>
         <exclude
@@ -27,5 +33,8 @@
         <exclude
             domain="file"
             path="README.md" />
+        <exclude
+            domain="sharedpref"
+            path="ai_assist.xml" />
     </device-transfer>
 </data-extraction-rules>
