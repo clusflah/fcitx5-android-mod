@@ -77,7 +77,64 @@ object AiConfig {
         else kb.aiPredictDelay.getValue()
     }
 
-    fun apiKey(ctx: Context, p: AiProvider) = sp(ctx).getString("key_${p.name}", "")!!
+    private const val KS_PROVIDER = "AndroidKeyStore"
+    private const val KS_ALIAS = "fcitx5_ai_assist_key_v1"
+    private const val ENC_PREFIX = "enc:v1:"
+
+    @Synchronized
+    private fun keystoreKey(): javax.crypto.SecretKey {
+        val ks = java.security.KeyStore.getInstance(KS_PROVIDER).apply { load(null) }
+        (ks.getKey(KS_ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        val gen = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+            KS_PROVIDER
+        )
+        gen.init(
+            android.security.keystore.KeyGenParameterSpec.Builder(
+                KS_ALIAS,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                    android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    private fun encryptApiKey(plain: String): String {
+        if (plain.isEmpty() || plain.startsWith(ENC_PREFIX)) return plain
+        return runCatching {
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, keystoreKey())
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+            val out = ByteArray(1 + iv.size + ct.size)
+            out[0] = iv.size.toByte()
+            System.arraycopy(iv, 0, out, 1, iv.size)
+            System.arraycopy(ct, 0, out, 1 + iv.size, ct.size)
+            ENC_PREFIX + android.util.Base64.encodeToString(out, android.util.Base64.NO_WRAP)
+        }.getOrDefault(plain)
+    }
+
+    private fun decryptApiKey(stored: String?): String {
+        if (stored.isNullOrEmpty()) return ""
+        if (!stored.startsWith(ENC_PREFIX)) return stored
+        return runCatching {
+            val raw = android.util.Base64.decode(stored.removePrefix(ENC_PREFIX), android.util.Base64.NO_WRAP)
+            if (raw.size < 2) return ""
+            val ivLen = raw[0].toInt() and 0xFF
+            if (ivLen <= 0 || raw.size <= 1 + ivLen) return ""
+            val iv = raw.copyOfRange(1, 1 + ivLen)
+            val ct = raw.copyOfRange(1 + ivLen, raw.size)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keystoreKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.getOrDefault("")
+    }
+
+    fun apiKey(ctx: Context, p: AiProvider) = decryptApiKey(sp(ctx).getString("key_${p.name}", ""))
     fun model(ctx: Context, p: AiProvider) =
         sp(ctx).getString("model_${p.name}", "")!!.trim()
             .takeUnless { it.isBlank() || isRetired(it) } ?: p.defaultModel
@@ -107,8 +164,9 @@ object AiConfig {
     fun rawBaseUrl(ctx: Context, p: AiProvider) = sp(ctx).getString("url_${p.name}", "")!!
 
     fun saveProvider(ctx: Context, p: AiProvider, key: String, model: String, url: String) {
+        val cleanKey = key.trim()
         sp(ctx).edit()
-            .putString("key_${p.name}", key.trim())
+            .putString("key_${p.name}", if (cleanKey.isEmpty()) "" else encryptApiKey(cleanKey))
             .putString("model_${p.name}", model.trim())
             .putString("url_${p.name}", url.trim())
             .apply()

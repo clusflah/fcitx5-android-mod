@@ -14,9 +14,13 @@ import java.util.zip.ZipInputStream
 fun ZipInputStream.extract(destDir: File): List<File> {
     var entry = nextEntry
     val canonicalDest = destDir.canonicalPath
+    val canonicalDestPrefix = if (canonicalDest.endsWith(File.separator)) canonicalDest else canonicalDest + File.separator
     while (entry != null) {
         val dest = File(destDir, entry.name)
-        if (!dest.canonicalPath.startsWith(canonicalDest)) throw SecurityException()
+        val destCanonical = dest.canonicalPath
+        if (destCanonical != canonicalDest && !destCanonical.startsWith(canonicalDestPrefix)) {
+            throw SecurityException("Zip Slip blocked: ${entry.name}")
+        }
         if (entry.isDirectory) {
             dest.mkdirs()
         } else {
@@ -24,7 +28,7 @@ fun ZipInputStream.extract(destDir: File): List<File> {
             if (parent?.exists() == false) {
                 parent.mkdirs()
             }
-            copyTo(dest.outputStream())
+            dest.outputStream().use { out -> copyTo(out) }
         }
         entry = nextEntry
     }
