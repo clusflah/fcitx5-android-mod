@@ -20,10 +20,11 @@ import kotlin.math.roundToInt
 
 object KeyLabelStyle {
 
-    private const val ALPHABET_REFINED_SIZE_DP = 20.5f
-    private const val T9_LETTER_REFINED_SIZE_DP = 19.5f
-    private const val ALT_TEXT_DIM_SIZE_DP = 9.5f
-    private const val ALT_TEXT_CLEAR_SIZE_DP = 10.0f
+    private const val ALPHABET_REFINED_SIZE_DP = 18.5f
+    private const val SWITCH_KEY_REFINED_SIZE_DP = 15.0f
+    private const val T9_LETTER_REFINED_SIZE_DP = 17.5f
+    private const val ALT_TEXT_DIM_SIZE_DP = 8.5f
+    private const val ALT_TEXT_CLEAR_SIZE_DP = 9.0f
 
     private enum class SurfaceTier {
         StandardLight,
@@ -35,7 +36,7 @@ object KeyLabelStyle {
 
     /**
      * Applies letter and sub-label visual styling based on the exact [KeyDef] subclass so
-     * punctuation keys, number pad keys, switch keys, space labels, and icons are never affected.
+     * number pad keys, space labels, and icons are never affected.
      */
     fun apply(view: KeyView, def: KeyDef, theme: Theme) {
         val dimEnabled = ThemeManager.prefs.dimKeyLetters.getValue()
@@ -49,23 +50,29 @@ object KeyLabelStyle {
                 applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
             }
             is CommaPeriodKey -> {
-                // Keep primary punctuation crisp; only harmonize the secondary comma hint.
                 val altView = view as? AltTextKeyView ?: return
+                if (dimEnabled) {
+                    applyMainLetterStyle(altView, theme, ALPHABET_REFINED_SIZE_DP)
+                }
                 applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
             }
+            is SymbolKey -> {
+                if (!dimEnabled) return
+                val textView = view as? TextKeyView ?: return
+                applyMainLetterStyle(textView, theme, ALPHABET_REFINED_SIZE_DP)
+            }
             is NumberSymbolSwitchKey -> {
-                // Keep "!?#" crisp; soften the "123" sub-label with higher contrast floor for grey keys.
+                // Keep "!?#" crisp; refine size and soften the "123" sub-label with higher contrast floor.
                 val altView = view as? AltTextKeyView ?: return
+                if (dimEnabled) {
+                    applyMainLetterStyle(altView, theme, SWITCH_KEY_REFINED_SIZE_DP)
+                }
                 applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
             }
             is T9Key -> {
                 if (!dimEnabled) return
                 val textView = view as? TextKeyView ?: return
-                val label = (def.appearance as? KeyDef.Appearance.Text)?.displayText ?: return
-                // Only refine pure letter-group keys ("ABC".."WXYZ"); keep "@#" crisp.
-                if (label.isNotEmpty() && label.all(Char::isLetter)) {
-                    applyMainLetterStyle(textView, theme, T9_LETTER_REFINED_SIZE_DP)
-                }
+                applyMainLetterStyle(textView, theme, T9_LETTER_REFINED_SIZE_DP)
             }
         }
     }
@@ -77,7 +84,8 @@ object KeyLabelStyle {
     ) {
         val main = view.mainText
         main.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSizeDp)
-        main.typeface = Typeface.DEFAULT
+        val textStyle = (view.def as? KeyDef.Appearance.Text)?.textStyle ?: Typeface.NORMAL
+        main.typeface = if (textStyle == Typeface.BOLD) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         val baseColor = when (view.def.variant) {
             Variant.Normal -> theme.keyTextColor
             Variant.AltForeground, Variant.Alternative -> theme.altKeyTextColor

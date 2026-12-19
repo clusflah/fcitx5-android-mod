@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  * A 🎤 on the space key while holding space records voice (the “按住空格语音输入” setting), so the
  * gesture can be found. Hidden in password fields, where holding space doesn't record
- * (CommonKeyActionListener). Centered on a blank space key (九宫格), else left of its label.
+ * (CommonKeyActionListener). Centered on blank space keys (26-key and 九宫格), else left of label.
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
