@@ -74,7 +74,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
             R.string.key_vertical_margin,
             R.string.portrait,
             "key_vertical_margin",
-            4, // mod: was 7
+            5, // mod: was 7
             R.string.landscape,
             "key_vertical_margin_landscape",
             3, // mod: was 4
