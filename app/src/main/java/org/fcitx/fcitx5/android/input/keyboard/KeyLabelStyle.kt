@@ -1,13 +1,13 @@
 /*
  * SPDX-License-Identifier: LGPL-2.1-or-later
- * mod: Visual weakening for 26-key & T9 letter labels and AltText sub-labels so candidates remain
- * the primary visual focus, matching a clean light-stroke keyboard hierarchy while minimizing
- * diffs against upstream KeyView / KeyDef / KeyDefPreset.
+ * mod: Keeps 26-key & T9 main letters crisp at refined sizes while dimming AltText sub-labels so
+ * candidates remain the primary visual focus without washing out key letters.
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.util.TypedValue
 import androidx.annotation.ColorInt
 import androidx.core.graphics.ColorUtils
@@ -25,6 +25,7 @@ object KeyLabelStyle {
     private const val T9_LETTER_REFINED_SIZE_DP = 17.5f
     private const val ALT_TEXT_DIM_SIZE_DP = 8.5f
     private const val ALT_TEXT_CLEAR_SIZE_DP = 9.0f
+    private const val MAIN_LETTER_WEIGHT = 480
 
     private enum class SurfaceTier {
         StandardLight,
@@ -34,43 +35,42 @@ object KeyLabelStyle {
         CustomBackground
     }
 
+    @Volatile
+    private var cachedBaseTypeface: Typeface? = null
+
+    @Volatile
+    private var cachedCrispTypeface: Typeface? = null
+
     /**
-     * Applies letter and sub-label visual styling based on the exact [KeyDef] subclass so
-     * number pad keys, space labels, and icons are never affected.
+     * Applies refined main-label sizing with full-depth strokes (never dimmed) and optional
+     * sub-label dimming based on the exact [KeyDef] subclass so number pad keys, space labels,
+     * and icons are never affected.
      */
     fun apply(view: KeyView, def: KeyDef, theme: Theme) {
-        val dimEnabled = ThemeManager.prefs.dimKeyLetters.getValue()
+        val dimSubLabels = ThemeManager.prefs.dimKeyLetters.getValue()
         val tier = resolveSurfaceTier(theme)
         when (def) {
             is AlphabetKey, is AlphabetDigitKey -> {
                 val altView = view as? AltTextKeyView ?: return
-                if (dimEnabled) {
-                    applyMainLetterStyle(altView, theme, ALPHABET_REFINED_SIZE_DP)
-                }
-                applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
+                applyMainLetterStyle(altView, theme, ALPHABET_REFINED_SIZE_DP)
+                applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimSubLabels)
             }
             is CommaPeriodKey -> {
                 val altView = view as? AltTextKeyView ?: return
-                if (dimEnabled) {
-                    applyMainLetterStyle(altView, theme, ALPHABET_REFINED_SIZE_DP)
-                }
-                applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
+                applyMainLetterStyle(altView, theme, ALPHABET_REFINED_SIZE_DP)
+                applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimSubLabels)
             }
             is SymbolKey -> {
-                if (!dimEnabled) return
                 val textView = view as? TextKeyView ?: return
                 applyMainLetterStyle(textView, theme, ALPHABET_REFINED_SIZE_DP)
             }
             is NumberSymbolSwitchKey -> {
-                // Keep "!?#" crisp; refine size and soften the "123" sub-label with higher contrast floor.
+                // Keep "!?#" crisp; refine size and optionally soften the "123" sub-label.
                 val altView = view as? AltTextKeyView ?: return
-                if (dimEnabled) {
-                    applyMainLetterStyle(altView, theme, SWITCH_KEY_REFINED_SIZE_DP)
-                }
-                applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimEnabled)
+                applyMainLetterStyle(altView, theme, SWITCH_KEY_REFINED_SIZE_DP)
+                applySubLabelStyle(altView, def.appearance.variant, theme, tier, dimSubLabels)
             }
             is T9Key -> {
-                if (!dimEnabled) return
                 val textView = view as? TextKeyView ?: return
                 applyMainLetterStyle(textView, theme, T9_LETTER_REFINED_SIZE_DP)
             }
@@ -85,14 +85,43 @@ object KeyLabelStyle {
         val main = view.mainText
         main.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSizeDp)
         val textStyle = (view.def as? KeyDef.Appearance.Text)?.textStyle ?: Typeface.NORMAL
-        main.typeface = if (textStyle == Typeface.BOLD) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        main.typeface = if (textStyle == Typeface.BOLD) {
+            Typeface.DEFAULT_BOLD
+        } else {
+            crispTypeface(main.typeface)
+        }
         val baseColor = when (view.def.variant) {
-            Variant.Normal -> theme.keyTextColor
-            Variant.AltForeground, Variant.Alternative -> theme.altKeyTextColor
-            Variant.Accent -> theme.accentKeyTextColor
+            Variant.Normal -> reinforceMainTextColor(theme.keyTextColor, theme.isDark)
+            Variant.AltForeground, Variant.Alternative -> ColorUtils.setAlphaComponent(theme.altKeyTextColor, 0xff)
+            Variant.Accent -> ColorUtils.setAlphaComponent(theme.accentKeyTextColor, 0xff)
         }
         main.setTextColor(baseColor)
         Glass.applyKeyTextShadow(main, theme, 1f)
+    }
+
+    @ColorInt
+    private fun reinforceMainTextColor(@ColorInt color: Int, isDark: Boolean): Int {
+        val opaque = ColorUtils.setAlphaComponent(color, 0xff)
+        return if (isDark) {
+            ColorUtils.blendARGB(opaque, Color.WHITE, 0.25f)
+        } else {
+            ColorUtils.blendARGB(opaque, Color.BLACK, 0.35f)
+        }
+    }
+
+    private fun crispTypeface(base: Typeface?): Typeface {
+        val targetBase = base ?: Typeface.DEFAULT
+        if (cachedBaseTypeface === targetBase) {
+            cachedCrispTypeface?.let { return it }
+        }
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(targetBase, MAIN_LETTER_WEIGHT, false)
+        } else {
+            Typeface.create("sans-serif-medium", Typeface.NORMAL) ?: Typeface.DEFAULT
+        }
+        cachedBaseTypeface = targetBase
+        cachedCrispTypeface = resolved
+        return resolved
     }
 
     private fun applySubLabelStyle(
